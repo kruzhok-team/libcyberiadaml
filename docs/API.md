@@ -28,11 +28,13 @@ stated otherwise; constructors return a pointer or `NULL` on failure.
          │     ├── actions     -> CyberiadaAction (list)   [states]
          │     ├── comment_data-> CyberiadaCommentData     [comments]
          │     ├── link        -> CyberiadaLink            [submachine states]
+         │     ├── records     -> CyberiadaMetaStringList  [elements, levels]
          │     └── geometry_point | geometry_rect, color, collapsed_flag
          └── edges             -> CyberiadaEdge (list)
                ├── type, id, source_id/target_id (+ resolved source/target)
                ├── action      -> CyberiadaAction          [transitions]
                ├── comment_subject -> CyberiadaCommentSubject [comment edges]
+               ├── records     -> CyberiadaMetaStringList  [connections]
                └── label / polyline / source & target points, color
 ```
 
@@ -47,11 +49,14 @@ Bit-flag values, so the same constants form a `CyberiadaNodeTypeMask`:
 `cybNodeRegion`, `cybNodeSubmachineState`, `cybNodeComment`,
 `cybNodeFormalComment`, `cybNodeInitial`, `cybNodeFinal`, `cybNodeChoice`,
 `cybNodeTerminate`, `cybNodeEntryPoint`, `cybNodeExitPoint`,
-`cybNodeShallowHistory`, `cybNodeDeepHistory`, `cybNodeFork`, `cybNodeJoin`.
+`cybNodeShallowHistory`, `cybNodeDeepHistory`, `cybNodeFork`, `cybNodeJoin`;
+the architecture documents add `cybNodeArchitecture`, `cybNodeElement`,
+`cybNodePort`, `cybNodeJunction`, `cybNodeLevel` (see below).
 
 ### Edge types (`CyberiadaEdgeType`)
 
-`cybEdgeLocalTransition`, `cybEdgeExternalTransition`, `cybEdgeComment`.
+`cybEdgeLocalTransition`, `cybEdgeExternalTransition`, `cybEdgeComment`;
+`cybEdgeConnection` in an architecture.
 
 ### Action types (`CyberiadaActionType`)
 
@@ -94,6 +99,55 @@ library, `\w((\w| |\.)*\w)?`; an output symbol is one line of any characters
 lines use the constructs `.`, `[a-z]`, `{n}`, `{n,m}`, `?`, `(a|b)` and the `\`
 escapes, translated to POSIX ERE (`.` matches one UTF-8 character).
 
+### Architecture documents (EXT-ARCH)
+
+Specified, not implemented yet. A document whose `gFormat` is
+`Cyberiada-GraphML-Architecture-1.0` (`CYBERIADA_ARCH_FORMAT`) describes a
+target system: the dialect of compat-tests `docs/ARCH-extension.md`, the
+EXT-ARCH profile of the testing spec (2.10). It is read only when the caller
+asks with `CYBERIADA_FLAG_ARCHITECTURE`; otherwise the read returns
+`CYBERIADA_FORMAT_ERROR` and names the architecture, so a program reading
+state machines never takes one for a machine. The flag does not change the
+reading of a state machine document. `cyberiada_document_is_architecture`
+tells the two apart (`format`).
+
+The document reuses the state machine structures:
+
+```
+ CyberiadaDocument  format "Cyberiada-GraphML-Architecture-1.0", meta_info (name, platform)
+   └── state_machines -> one CyberiadaSM
+         ├── nodes -> cybNodeArchitecture  the implicit root: id = the root graph id,
+         │              │                 no title, never written as a node
+         │              ├── cybNodeFormalComment CGML_META, cybNodeComment
+         │              ├── cybNodeElement   title = dName (the id of the instance),
+         │              │     │              records = the body, geometry_rect, color
+         │              │     └── cybNodePort  title = the port name, geometry_point
+         │              ├── cybNodeJunction  geometry_point
+         │              └── cybNodeLevel     title = dName, records (level/, time/),
+         │                    └── ...        geometry_rect; elements, junctions, comments
+         └── edges -> cybEdgeConnection  source/target: ports or junctions,
+                                         records (label/), the transition geometry
+                      cybEdgeComment     the comment links, as in a state machine
+```
+
+* The body of an element, a level or a connection is a list of records,
+  `CyberiadaMetaStringList` (the type of the metadata strings), parsed by the
+  §6.9 grammar of the metadata and `CGML_COMPONENT` bodies and kept in the
+  document order, unknown names included. The reserved names are the
+  `CYBERIADA_ARCH_RECORD_*` constants: `type`, `name`, `description`, `run`,
+  `architecture` (elements), `level`, `time` (levels), `label` (connections).
+* The children of the root and of a level keep their document order; the
+  order of the levels is their order.
+* `meta_info->standard_version` is `NULL`: the version is in `format`.
+
+With `CYBERIADA_FLAG_STRICT` the read and the write check the rules ARCH-1..8
+(the `CGML-ARCH-*` rows) and return `CYBERIADA_ARCH_ERROR` at the first
+violation; without it a draft is read and written as it is, and
+`cyberiada_check_arch_document` lists the violations. A document the
+structures cannot hold — an unknown `dVertex` value, an edge to a missing node,
+an unknown key — is a `CYBERIADA_FORMAT_ERROR` in both modes. The rules that
+need the element library and the platform (ARCH-9..15) are not the library's.
+
 ### File formats (`CyberiadaXMLFormat`)
 
 * `cybxmlCyberiada10` — Cyberiada-GraphML 1.0;
@@ -102,6 +156,9 @@ escapes, translated to POSIX ERE (`.` matches one UTF-8 character).
   and lapki-compiler (write; read as `cybxmlCyberiada10`); needs the `platform`
   meta parameter;
 * `cybxmlUnknown` — auto-detect on read (not valid for write).
+
+`cybxmlCyberiada10` writes an architecture document in its own dialect; the
+yEd and the Lapki writers refuse it (`CYBERIADA_BAD_PARAMETER`).
 
 ### Geometry types
 
@@ -151,7 +208,9 @@ Non-geometry:
 * `CYBERIADA_FLAG_STRICT` — check the optional requirements of the standard
   and the EXT-FA rules of a `type/ fa` document; without it the Arena and Lapki
   dialect deviations are repaired on import (see `ARCHITECTURE.md`) and an
-  improper automaton is accepted.
+  improper automaton is accepted. On an architecture: the EXT-ARCH rules.
+* `CYBERIADA_FLAG_ARCHITECTURE` (`0x1000000`, specified) — read an architecture
+  document too (import only).
 
 ## Error codes
 
@@ -168,6 +227,7 @@ Non-geometry:
 | `CYBERIADA_NOT_IMPLEMENTED` | -8 | unsupported feature |
 | `CYBERIADA_MEMORY_ERROR` | -9 | allocation failure or string too long |
 | `CYBERIADA_FA_ERROR` | -10 | a finite automaton document (`type/ fa`) breaks the EXT-FA rules |
+| `CYBERIADA_ARCH_ERROR` | -11 | an architecture document breaks the EXT-ARCH rules (specified) |
 
 ## Functions
 
@@ -185,6 +245,16 @@ int  cyberiada_destroy_sm_document(CyberiadaDocument* doc);
 (e.g. stack) structure, which must then be released with `cleanup` (frees the
 content only). `destroy` frees both the content and the structure; `copy` makes
 a deep copy.
+
+```c
+CyberiadaDocument* cyberiada_new_arch_document(const char* root_id);
+int  cyberiada_init_arch_document(CyberiadaDocument* doc, const char* root_id);
+int  cyberiada_document_is_architecture(const CyberiadaDocument* doc);
+```
+
+Specified. An architecture document: the format, the empty metainformation and
+the root node with the id of the root graph (`NULL`: `G`); `cleanup`, `destroy`
+and `copy` are those above.
 
 ### Reading and writing
 
@@ -248,6 +318,18 @@ CyberiadaNode* cyberiada_graph_find_node_by_type(CyberiadaNode* root,
 The find functions search the subtree under `root` and return `NULL` when
 nothing matches; the type search accepts an OR-ed mask of node types.
 
+```c
+const char* cyberiada_record_value(const CyberiadaMetaStringList* records,
+                                   const char* name);
+int cyberiada_set_record(CyberiadaMetaStringList** records, const char* name,
+                         const char* value);
+int cyberiada_remove_record(CyberiadaMetaStringList** records, const char* name);
+```
+
+Specified. The record of an element, a level or a connection: the value or
+`NULL`; `set` replaces the value in place or appends the record, so the order
+holds; `remove` returns `CYBERIADA_NOT_FOUND` for a missing name.
+
 ### Finite automaton check
 
 ```c
@@ -278,6 +360,27 @@ transition, several state machines, `eventPropagation/ propagate`. The other
 violations are the faults of a draft (a missing or repeated symbol, the
 initial, `EOF`, the alphabets). An editor refuses to turn a document with a
 foreign construct into an automaton.
+
+### Architecture check
+
+```c
+typedef struct _CyberiadaArchFinding {
+    char*                         requirement; /* the testing spec row, "CGML-ARCH-5.1-1" */
+    char*                         rule;        /* the dialect rule, "ARCH-5" */
+    char*                         element_id;  /* the node/edge, NULL for the document */
+    char*                         message;     /* "port R1:1 lies outside an element" */
+    struct _CyberiadaArchFinding* next;
+} CyberiadaArchFinding;
+
+int cyberiada_check_arch_document(const CyberiadaDocument* doc,
+                                  CyberiadaArchFinding** findings);
+int cyberiada_destroy_arch_findings(CyberiadaArchFinding* findings);
+```
+
+Specified. Every EXT-ARCH violation of an architecture, whatever the flags it
+was read with, as the FA check: `CYBERIADA_NO_ERROR` with `*findings == NULL`
+for a compliant architecture or another document, `CYBERIADA_ARCH_ERROR` with
+the list otherwise; the caller frees the list.
 
 ### Isomorphism check
 
@@ -382,6 +485,7 @@ none (`CYBERIADA_DIFF_GEOMETRY_TOLERANCE`).
 | `SUBJECT` | a comment link changed its subject (the type or the fragment) |
 | `META` | the document metainformation differs |
 | `ELEMENTS` | a SM: some of its nodes or edges differ |
+| `RECORDS` | an element, a level or a connection of an architecture changed its records (`0x100000`, specified) |
 
 The pairing:
 

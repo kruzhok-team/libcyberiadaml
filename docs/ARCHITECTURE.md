@@ -2,7 +2,8 @@
 
 This document describes the internal structure of `libcyberiadaml`, the base C
 library for reading and writing CyberiadaML GraphML files with Hierarchical
-State Machine (HSM) diagrams.
+State Machine (HSM) diagrams and, specified, the architecture documents of the
+`Cyberiada-GraphML-Architecture-1.0` dialect (`API.md`, EXT-ARCH).
 
 ## Components
 
@@ -72,6 +73,7 @@ documents constructed programmatically.
 | `cyb_node_stack.c/.h` | Typed stack tracking (current XML element, current node) during the DOM walk. |
 | `geometry.c/.h` | Bridge to libhtgeom: Cyberiada graph -> `HTDocument` -> convert / reconstruct -> back. Clean, round and validation helpers. |
 | `isomorph.c` | Graph isomorphism check: the structural similarity of two state machines (prototypes in `cyberiadaml_iso.h`). |
+| `cyb_arch.c/.h` | Specified: the EXT-ARCH rules of an architecture document (the strict read/write and `cyberiada_check_arch_document`), the record helpers. |
 | `diff.c` | Revision diff: the pairs of the elements of two revisions by their verified ids, with their differences (prototypes in `cyberiadaml_diff.h`). |
 | `utf8enc.c/.h` | Escape/unescape of non-ASCII bytes around action text. |
 | `cyb_file.c/.h` | `cyberiada_fopen()`: a UTF-8 file name, opened as wide on Windows where the narrow `fopen` takes the ANSI code page. |
@@ -92,6 +94,8 @@ documents constructed programmatically.
      v
  namespace check ── yWorks ns? ──► yEd family ── SchemeName? ──► Berloga (<1.6 / 1.6)
      |                                    └────────────────────► Ostranna / Orbita
+     ├─ gFormat Cyberiada-GraphML-Architecture-1.0 ── no CYBERIADA_FLAG_ARCHITECTURE? ──► FORMAT_ERROR
+     │                                             └── the architecture table (specified)
      └─ otherwise ──► Cyberiada-GraphML-1.0 ── referenceGraphID key? ──► Arena dialect
                                            └── non-strict repairs? ──────► Lapki dialect
      |
@@ -110,6 +114,7 @@ documents constructed programmatically.
      |
      +──► graph checks (pseudostates, geometry, ids; the strict rows with the flag)
      +──► EXT-FA checks (cyb_fa.c) when the metadata says type/ fa, in any mode
+     +──► EXT-ARCH checks (cyb_arch.c) of an architecture, in any mode
      |
      v
  CyberiadaDocument
@@ -118,7 +123,11 @@ documents constructed programmatically.
 The parser is a table-driven pushdown automaton: the `GraphProcessorState`
 enum enumerates the processing states, and two transition tables (one for the
 Cyberiada format, one for the yEd family) map (state, XML element) to a
-handler function. The automaton is dispatched over a recursive DOM traversal.
+handler function. The architecture gets a third table (specified): the root
+graph without `dStateMachine`, the element and level nodes with their records,
+the nested graphs of the ports and of the levels, the `port` and `junction`
+vertices, the connections and the comment links; the implicit root node is
+made before the walk. The automaton is dispatched over a recursive DOM traversal.
 
 All mutable parsing state travels in a per-document parser context (the
 action regexps with their dialect flags and the key map binding non-default
@@ -133,6 +142,7 @@ dialects are distinguished and reported via `CyberiadaDocument.format`:
 | `doc->format` string | Family | Detection |
 |---|---|---|
 | `Cyberiada-GraphML-1.0` | Cyberiada | default (no yWorks namespace) |
+| `Cyberiada-GraphML-Architecture-1.0` | Architecture | the `gFormat` value; read only with `CYBERIADA_FLAG_ARCHITECTURE` (specified) |
 | `Cyberiada-GraphML-Arena` | Cyberiada | non-standard `referenceGraphID` key; relaxed edge-id parsing; non-strict: node points (centre, y up) read as rects, label points dropped |
 | `Cyberiada-GraphML-Lapki` | Cyberiada | non-strict only: `lapkiVisual` meta or a repair applied — region graph id = node id renamed `<id>::region`, point on a rect node read as a loose rect, `-1 x -1` rect read as a point, repeated `CGML_META` dropped (its parameters too), the first of repeated meta parameters kept and `undefined` ones dropped, `gFormat` without the version, `dLapki*` data skipped, `CGML_COMPONENT` + `id/` renamed `CGML_COMPONENT <id>`, meta edges dropped, repeated edge ids `<id>#N`, a nameless machine named by its graph id, the initial transition text without `/` read as its behavior |
 | `yEd Berloga` | yEd | `SchemeName` attribute, Berloga AD < 1.6 action syntax |
@@ -160,6 +170,13 @@ Two writers built on libxml2 `xmlTextWriter`:
       ─► the initial transition behavior without a slash
       ─► refused: no platform, other formal comments, completion transitions
 ```
+
+An architecture document goes through `cybxmlCyberiada10` alone (specified):
+`gFormat` `Cyberiada-GraphML-Architecture-1.0`, the keys of the dialect (no
+`dStateMachine`, `dRegion`, `dSubmachineState`, `dCollapsed`, `dFormalName`),
+the root graph under the id of the root node, `CGML_META` first, the other
+nodes in their order, the records as `name/ value` chunks, the edges in one
+block. The yEd and Lapki writers return `CYBERIADA_BAD_PARAMETER`.
 
 Geometry conversion flags are rejected on export: the target format dictates
 the output geometry. Export-only flags (skip / shrink / round) are applied by
@@ -196,6 +213,14 @@ region between them; a comment's body wrapped at 40 characters plus its name
 line, at least 200x100 - the editor's default box). The meta node and the component
 comments (`CGML_COMPONENT`, hidden in the editors) without geometry take no
 part in the layout.
+
+An architecture (specified) converts as a state machine: the elements and the
+levels as states, the ports as the entry and exit points (a point relative to
+its element), the junctions as points relative to their root or level, the
+connections as transitions. It has no layout yet: the `RECONSTRUCT` flags are
+ignored on it, and the reconstruct, update and arrange calls return
+`CYBERIADA_NOT_IMPLEMENTED`; a port without a point is placed by the editor
+from the definition of its element.
 
 ## Isomorphism check and revision diff
 
@@ -253,6 +278,13 @@ each pair of state machines:
  every pair compared -> CYBERIADA_DIFF_FLAG_*; unpaired -> ADDED / REMOVED
 ```
 
+The diff takes an architecture as well (specified): the elements, ports,
+junctions, levels and connections pair by their ids and the same kind, the
+evidence being the equal records; a changed, added, removed or moved record is
+a change of its element, level or connection (a new
+`CYBERIADA_DIFF_FLAG_RECORDS`, `0x100000`). The isomorphism check returns
+`CYBERIADA_NOT_IMPLEMENTED` for an architecture.
+
 No pass pairs the leftovers by their structure: an element whose id changed is
 removed and added, and the isomorphism check is the tool for the diagrams
 renumbered or drawn anew. The geometry is compared as stored, so both documents
@@ -288,6 +320,11 @@ line per element and indented by its nesting.
 * The words are those of the editor: `state`, `submachine`, `comment`, `formal comment`,
   `initial`, `final`, `choice`, `terminate`, `shallow history`, `deep history`, `entry
   point`, `exit point`.
+* An architecture (specified; `cybparser` reads with `CYBERIADA_FLAG_ARCHITECTURE`) lists
+  as `architecture <name>`, then `element <id>: <type>` with its other records as
+  `<name>: <value>` and its ports as `port <name>`, `level <name>: <kind>`, `junction <id>`,
+  `connection <end> -> <end>[ [<label>]]` (a port end as `<element>.<port>`), the links and
+  the meta.
 * A text of several lines continues under its first line, indented to its value.
 * The geometry, the ids and the view state are left out, so a moved state is no change in
   `git diff`.
