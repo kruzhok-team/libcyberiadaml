@@ -4590,6 +4590,8 @@ static int cyberiada_write_arch_node_cyberiada(xmlTextWriterPtr writer, Cyberiad
 
 	XML_WRITE_OPEN_E_I(writer, GRAPHML_NODE_ELEMENT, indent);
 	XML_WRITE_ATTR(writer, GRAPHML_ID_ATTRIBUTE, node->id);
+	/* a libxml2 write that flushes returns the bytes it wrote, not an error */
+	res = CYBERIADA_NO_ERROR;
 
 	if (node->type == cybNodeComment || node->type == cybNodeFormalComment) {
 		res = cyberiada_write_data_text(writer, GRAPHML_CYB_KEY_COMMENT,
