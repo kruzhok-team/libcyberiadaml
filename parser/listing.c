@@ -39,6 +39,12 @@
 #define LISTING_TRANSITION       "transition"
 #define LISTING_STATE_MACHINE    "state machine"
 #define LISTING_META             "meta"
+#define LISTING_ARCHITECTURE     "architecture"
+#define LISTING_LEVEL            "level"
+#define LISTING_PORT             "port"
+#define LISTING_JUNCTION         "junction"
+#define LISTING_CONNECTION       "connection"
+#define LISTING_PORT_SEPARATOR   "."
 #define LISTING_EDITOR_VIEW      "cyberiadaEditorView"
 #define LISTING_COPY_BUFFER      4096
 
@@ -614,6 +620,187 @@ static void listing_count_elements(Listing* listing, const CyberiadaDocumentDiff
 	}
 }
 
+/* -----------------------------------------------------------------------------
+ * An architecture: the tree in the document order
+ * ----------------------------------------------------------------------------- */
+
+static int listing_arch_head_record(const CyberiadaNode* node, const CyberiadaMetaStringList* r)
+{
+	const char* head = node->type == cybNodeLevel ? CYBERIADA_ARCH_RECORD_LEVEL : CYBERIADA_ARCH_RECORD_TYPE;
+	return r == node->records && r->name && strcmp(r->name, head) == 0;
+}
+
+/* a record as <name>: <value>, a chunk of a draft without a name as it is */
+static int listing_print_record(int level, const CyberiadaMetaStringList* r)
+{
+	const char* name = listing_string(r->name);
+	char* prefix = (char*)malloc(strlen(name) + sizeof(": "));
+	int res;
+	if (!prefix) {
+		return CYBERIADA_MEMORY_ERROR;
+	}
+	sprintf(prefix, *name ? "%s: " : "%s", name);
+	res = listing_print_multiline(level, prefix, r->value);
+	free(prefix);
+	return res;
+}
+
+/* the records but the first one, which the head line shows */
+static int listing_print_records(int level, const CyberiadaNode* node)
+{
+	const CyberiadaMetaStringList* r;
+	int res = CYBERIADA_NO_ERROR;
+	for (r = node->records; r && res == CYBERIADA_NO_ERROR; r = r->next) {
+		if (!listing_arch_head_record(node, r)) {
+			res = listing_print_record(level, r);
+		}
+	}
+	return res;
+}
+
+/* the name of a node in a connection or a link: a port as <element>.<port> */
+static void listing_print_arch_end(const CyberiadaNode* node)
+{
+	if (!node) {
+		fputs(LISTING_UNKNOWN, stdout);
+	} else if (node->type == cybNodePort && node->parent) {
+		printf("%s" LISTING_PORT_SEPARATOR "%s",
+			   node->parent->title ? node->parent->title : node->parent->id,
+			   node->title ? node->title : node->id);
+	} else {
+		fputs(node->title ? node->title : node->id, stdout);
+	}
+}
+
+static int listing_print_arch_node(const CyberiadaNode* node, int level)
+{
+	const CyberiadaNode* child;
+	ListingName name;
+	int res = CYBERIADA_NO_ERROR;
+
+	if (node->type == cybNodeFormalComment && node->title && node->parent &&
+		node->parent->type == cybNodeArchitecture && strcmp(node->title, CYBERIADA_META_NODE_TITLE) == 0) {
+		/* the metainformation goes last */
+		return CYBERIADA_NO_ERROR;
+	}
+	listing_print_indent(level);
+	switch (node->type) {
+	case cybNodeElement:
+		printf(LISTING_ELEMENT " %s: %s\n", listing_string(node->title),
+			   listing_string(cyberiada_record_value(node->records, CYBERIADA_ARCH_RECORD_TYPE)));
+		break;
+	case cybNodeLevel:
+		printf(LISTING_LEVEL " %s: %s\n", listing_string(node->title),
+			   listing_string(cyberiada_record_value(node->records, CYBERIADA_ARCH_RECORD_LEVEL)));
+		break;
+	case cybNodePort:
+		printf(LISTING_PORT " %s\n", listing_string(node->title));
+		break;
+	case cybNodeJunction:
+		printf(LISTING_JUNCTION " %s\n", node->id);
+		break;
+	default:
+		/* a comment, or a pseudostate of a draft: an unnamed one by its id */
+		listing_node_name(node, &name);
+		printf("%s %s\n", name.word, *(name.name) ? name.name : node->id);
+		break;
+	}
+	level++;
+	res = listing_print_records(level, node);
+	if (res == CYBERIADA_NO_ERROR && listing_is_comment(node) && node->comment_data &&
+		listing_is_set(node->comment_data->body)) {
+		res = listing_print_multiline(level, "text: ", node->comment_data->body);
+	}
+	if (res == CYBERIADA_NO_ERROR && listing_is_set(node->color)) {
+		res = listing_print_text(level, "color: ", node->color);
+	}
+	for (child = node->children; child && res == CYBERIADA_NO_ERROR; child = child->next) {
+		res = listing_print_arch_node(child, level);
+	}
+	return res;
+}
+
+static int listing_print_arch_edge(const CyberiadaEdge* edge, int level)
+{
+	const char* label = cyberiada_record_value(edge->records, CYBERIADA_ARCH_RECORD_LABEL);
+	const CyberiadaMetaStringList* r;
+	int res = CYBERIADA_NO_ERROR;
+
+	listing_print_indent(level);
+	if (edge->type == cybEdgeComment) {
+		fputs("link ", stdout);
+		listing_print_arch_end(edge->source);
+		fputs(" -> ", stdout);
+		if (edge->target_edge) {
+			fputs(LISTING_CONNECTION " ", stdout);
+			listing_print_arch_end(edge->target_edge->source);
+			fputs(" -> ", stdout);
+			listing_print_arch_end(edge->target_edge->target);
+		} else {
+			listing_print_arch_end(edge->target);
+		}
+		if (edge->comment_subject && edge->comment_subject->type != cybCommentSubjectNode) {
+			printf(": %s", listing_string(edge->comment_subject->fragment));
+		}
+		fputc('\n', stdout);
+		return CYBERIADA_NO_ERROR;
+	}
+	fputs(LISTING_CONNECTION " ", stdout);
+	listing_print_arch_end(edge->source);
+	fputs(" -> ", stdout);
+	listing_print_arch_end(edge->target);
+	if (label) {
+		printf(" [%s]", label);
+	}
+	fputc('\n', stdout);
+	/* the records of a draft but the label */
+	for (r = edge->records; r && res == CYBERIADA_NO_ERROR; r = r->next) {
+		if (!(label && r->value == label)) {
+			res = listing_print_record(level + 1, r);
+		}
+	}
+	if (res == CYBERIADA_NO_ERROR && listing_is_set(edge->color)) {
+		res = listing_print_text(level + 1, "color: ", edge->color);
+	}
+	return res;
+}
+
+static int listing_print_architecture(CyberiadaDocument* doc)
+{
+	const CyberiadaSM* sm;
+	const CyberiadaNode* node;
+	const CyberiadaEdge* edge;
+	const CyberiadaMetaStringList* m;
+	const int level = 1;
+	int res = CYBERIADA_NO_ERROR, pass;
+
+	printf(LISTING_ARCHITECTURE " %s\n",
+		   doc->meta_info ? listing_string(cyberiada_record_value(doc->meta_info->strings, CYBERIADA_META_NAME)) : "");
+	for (sm = doc->state_machines; sm && res == CYBERIADA_NO_ERROR; sm = sm->next) {
+		for (node = sm->nodes ? sm->nodes->children : NULL; node && res == CYBERIADA_NO_ERROR; node = node->next) {
+			res = listing_print_arch_node(node, level);
+		}
+		/* the connections, then the links */
+		for (pass = 0; pass < 2; pass++) {
+			for (edge = sm->edges; edge && res == CYBERIADA_NO_ERROR; edge = edge->next) {
+				if ((edge->type == cybEdgeComment) == (pass == 1)) {
+					res = listing_print_arch_edge(edge, level);
+				}
+			}
+		}
+	}
+	if (res == CYBERIADA_NO_ERROR && doc->meta_info && doc->meta_info->strings) {
+		puts(LISTING_META);
+		for (m = doc->meta_info->strings; m; m = m->next) {
+			if (m->name && !listing_geometry_meta_name(m->name)) {
+				listing_print_indent(level);
+				printf("%s: %s\n", m->name, listing_string(m->value));
+			}
+		}
+	}
+	return res;
+}
+
 static int listing_print_document(CyberiadaDocument* doc)
 {
 	CyberiadaDocument empty;
@@ -622,6 +809,9 @@ static int listing_print_document(CyberiadaDocument* doc)
 	size_t i;
 	int res;
 
+	if (cyberiada_document_is_architecture(doc)) {
+		return listing_print_architecture(doc);
+	}
 	cyberiada_init_sm_document(&empty);
 	res = cyberiada_diff_documents(&empty, doc, NULL, &diff);
 	cyberiada_cleanup_sm_document(&empty);
@@ -702,7 +892,7 @@ int print_listing(const char* path, CyberiadaXMLFormat format)
 	}
 
 	cyberiada_init_sm_document(&doc);
-	res = cyberiada_read_sm_document(&doc, path, format, CYBERIADA_FLAG_NO);
+	res = cyberiada_read_sm_document(&doc, path, format, CYBERIADA_FLAG_ARCHITECTURE);
 	if (res == CYBERIADA_NO_ERROR) {
 		res = listing_print_document(&doc);
 	}

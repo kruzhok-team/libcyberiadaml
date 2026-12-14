@@ -63,6 +63,12 @@ typedef enum {
 	cybNodeDeepHistory =     8192,  /* deep history pseudostate */
 	cybNodeFork =            16384, /* fork pseudostate */
 	cybNodeJoin =            32768, /* join pseudostate */
+	/* the architecture documents (EXT-ARCH) */
+	cybNodeArchitecture =    65536,   /* the implicit root of an architecture */
+	cybNodeElement =         131072,  /* an element: dName = the id of the instance, the records */
+	cybNodePort =            262144,  /* a port of an element */
+	cybNodeJunction =        524288,  /* a junction of the connections */
+	cybNodeLevel =           1048576, /* a level holding elements and junctions */
 } CyberiadaNodeType;
 
 typedef unsigned int CyberiadaNodeTypeMask;
@@ -72,6 +78,7 @@ typedef enum {
     cybEdgeLocalTransition = 0,
 	cybEdgeExternalTransition = 1,
     cybEdgeComment = 2,
+	cybEdgeConnection = 3,              /* a connection of an architecture */
 } CyberiadaEdgeType;
 
 /* SM action types: */    
@@ -168,6 +175,8 @@ typedef struct _CyberiadaNode {
     struct _CyberiadaNode*      children;
 	/* siblings */
     struct _CyberiadaNode*      next;
+	/* the body of an architecture element or level: name/ value records in their order */
+	struct _CyberiadaMetaStringList* records;
 } CyberiadaNode;
 
 typedef enum {
@@ -224,6 +233,8 @@ typedef struct _CyberiadaEdge {
     size_t                       color_len;
 	/* list of edges */
     struct _CyberiadaEdge*       next;                  /* the next edge in the SM */
+	/* the records of an architecture connection (label/) */
+	struct _CyberiadaMetaStringList* records;
 } CyberiadaEdge;
 	
 /* SM graph (state machine) */
@@ -269,6 +280,26 @@ typedef struct _CyberiadaSM {
 #define CYBERIADA_FA_OUTPUT_TITLE                "FA_OUTPUT"
 #define CYBERIADA_FA_OUTPUT_RE_TITLE             "FA_OUTPUT_RE"
 #define CYBERIADA_FA_EOF                         "EOF"
+
+/* The EXT-ARCH extension: an architecture document (Cyberiada-GraphML-Architecture-1.0) */
+#define CYBERIADA_ARCH_FORMAT                    "Cyberiada-GraphML-Architecture-1.0"
+#define CYBERIADA_ARCH_RECORD_TYPE               "type"
+#define CYBERIADA_ARCH_RECORD_NAME               "name"
+#define CYBERIADA_ARCH_RECORD_DESCRIPTION        "description"
+#define CYBERIADA_ARCH_RECORD_RUN                "run"
+#define CYBERIADA_ARCH_RECORD_ARCHITECTURE       "architecture"
+#define CYBERIADA_ARCH_RECORD_LEVEL              "level"
+#define CYBERIADA_ARCH_RECORD_TIME               "time"
+#define CYBERIADA_ARCH_RECORD_LABEL              "label"
+
+/* An EXT-ARCH violation of an architecture document */
+typedef struct _CyberiadaArchFinding {
+	char*                         requirement; /* the testing spec row, "CGML-ARCH-5.1-1" */
+	char*                         rule;        /* the dialect rule, "ARCH-5" */
+	char*                         element_id;  /* the node or edge, NULL for the document */
+	char*                         message;
+	struct _CyberiadaArchFinding* next;
+} CyberiadaArchFinding;
 
 /* An EXT-FA violation of a finite automaton document */
 typedef struct _CyberiadaFAFinding {
@@ -401,13 +432,15 @@ typedef enum {
 #define CYBERIADA_FLAG_SIMPLIFY_IDS                       0x200000 /* simplify node/edge identifiers  */
 #define CYBERIADA_FLAG_SKIP_META                          0x400000 /* skip meta-information and format from graphml */
 #define CYBERIADA_FLAG_STRICT                             0x800000 /* check the optional requirements of the standard */
+#define CYBERIADA_FLAG_ARCHITECTURE                       0x1000000 /* read an architecture document too (import only) */
 #define CYBERIADA_FLAG_NON_GEOMETRY                       (CYBERIADA_FLAG_FLATTENED | \
 														   CYBERIADA_FLAG_CHECK_INITIAL | \
 														   CYBERIADA_FLAG_STRICT_ACTION_ENTRIES | \
 														   CYBERIADA_FLAG_SKIP_EMPTY_BEHAVIOR | \
 														   CYBERIADA_FLAG_SIMPLIFY_IDS | \
 														   CYBERIADA_FLAG_SKIP_META | \
-														   CYBERIADA_FLAG_STRICT)
+														   CYBERIADA_FLAG_STRICT | \
+														   CYBERIADA_FLAG_ARCHITECTURE)
 
 
 #include "cyberiadaml_iso.h"
@@ -428,6 +461,7 @@ typedef enum {
 #define CYBERIADA_NOT_IMPLEMENTED         -8
 #define CYBERIADA_MEMORY_ERROR            -9
 #define CYBERIADA_FA_ERROR                -10 /* a type/ fa document breaks the EXT-FA rules */
+#define CYBERIADA_ARCH_ERROR              -11 /* an architecture document breaks the EXT-ARCH rules */
 
 /* -----------------------------------------------------------------------------
  * The Cyberiada GraphML library functions
@@ -558,6 +592,28 @@ typedef enum {
 
 	/* Free the list of the EXT-FA violations */
 	int cyberiada_destroy_fa_findings(CyberiadaFAFinding* findings);
+
+	/* Allocate / initialize an architecture document: the format, the empty metainformation
+	   and the root node with the id of the root graph (NULL: G); free it as an SM document */
+	CyberiadaDocument* cyberiada_new_arch_document(const char* root_id);
+	int cyberiada_init_arch_document(CyberiadaDocument* doc, const char* root_id);
+
+	/* Check the document is an architecture (its format) */
+	int cyberiada_document_is_architecture(const CyberiadaDocument* doc);
+
+	/* The records of an element, a level or a connection: the value of the first record
+	   of the name or NULL; set replaces the value in place or appends the record; remove
+	   returns CYBERIADA_NOT_FOUND for a missing name */
+	const char* cyberiada_record_value(const CyberiadaMetaStringList* records, const char* name);
+	int cyberiada_set_record(CyberiadaMetaStringList** records, const char* name, const char* value);
+	int cyberiada_remove_record(CyberiadaMetaStringList** records, const char* name);
+
+	/* List every EXT-ARCH violation of an architecture, whatever the flags it was read with;
+	   CYBERIADA_ARCH_ERROR with the list, CYBERIADA_NO_ERROR and NULL without violations */
+	int cyberiada_check_arch_document(const CyberiadaDocument* doc, CyberiadaArchFinding** findings);
+
+	/* Free the list of the EXT-ARCH violations */
+	int cyberiada_destroy_arch_findings(CyberiadaArchFinding* findings);
 
 	/* Free the list of actions */
 	int cyberiada_destroy_action(CyberiadaAction* action);

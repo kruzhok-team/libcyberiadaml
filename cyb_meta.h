@@ -32,6 +32,8 @@ extern "C" {
 
 	CyberiadaMetainformation* cyberiada_new_meta(void);
 	CyberiadaMetainformation* cyberiada_copy_meta(CyberiadaMetainformation* src);
+	CyberiadaMetaStringList* cyberiada_copy_meta_string_list(const CyberiadaMetaStringList* src);
+	int cyberiada_destroy_meta_string_list(CyberiadaMetaStringList* list);
 	int cyberiada_destroy_meta(CyberiadaMetainformation* meta);
 	int cyberiada_add_default_meta(CyberiadaDocument* doc, const char* sm_name);	
 	int cyberiada_encode_meta(CyberiadaMetainformation* meta, char** meta_body, size_t* meta_body_len);

@@ -143,6 +143,9 @@ static CyberiadaNode* cyberiada_copy_node(CyberiadaNode* src)
 	if (src->comment_data) {
 		dst->comment_data = cyberiada_copy_comment_data(src->comment_data);
 	}
+	if (src->records) {
+		dst->records = cyberiada_copy_meta_string_list(src->records);
+	}
 	if (src->actions) {
 		for (src_action = src->actions; src_action; src_action = src_action->next) {
 			dst_action = cyberiada_copy_action(src_action);
@@ -211,6 +214,7 @@ int cyberiada_destroy_node(CyberiadaNode* node)
 			if (node->comment_data->markup) free(node->comment_data->markup);
 			free(node->comment_data);
 		}
+		cyberiada_destroy_meta_string_list(node->records);
 		free(node);
 	}
 	return CYBERIADA_NO_ERROR;
@@ -315,6 +319,9 @@ static CyberiadaEdge* cyberiada_copy_edge(CyberiadaEdge* src)
 	if (src->color) {
 		cyberiada_copy_string(&(dst->color), &(dst->color_len), src->color);		
 	}
+	if (src->records) {
+		dst->records = cyberiada_copy_meta_string_list(src->records);
+	}
 	return dst;
 }
 
@@ -339,6 +346,7 @@ int cyberiada_destroy_edge(CyberiadaEdge* e)
 	if (e->geometry_label_point) htree_destroy_point(e->geometry_label_point);
 	if (e->geometry_label_rect) htree_destroy_rect(e->geometry_label_rect);
 	if (e->color) free(e->color);
+	cyberiada_destroy_meta_string_list(e->records);
 	free(e);
 	return CYBERIADA_NO_ERROR;
 }
@@ -516,6 +524,17 @@ int cyberiada_destroy_sm_document(CyberiadaDocument* doc)
 	return CYBERIADA_NO_ERROR;
 }	
 
+static void cyberiada_print_records(const CyberiadaMetaStringList* records, const char* levelspace)
+{
+	if (records) {
+		printf("%sRecords:\n", levelspace);
+	}
+	for (; records; records = records->next) {
+		printf("%s %s: %s\n", levelspace, records->name ? records->name : "",
+			   records->value ? records->value : "");
+	}
+}
+
 int cyberiada_print_node(CyberiadaNode* node, int level)
 {
 	CyberiadaNode* cur_node;
@@ -547,7 +566,10 @@ int cyberiada_print_node(CyberiadaNode* node, int level)
 		node->type == cybNodeSubmachineState ||
 		node->type == cybNodeComment ||
 		node->type == cybNodeFormalComment ||
-		node->type == cybNodeChoice) {
+		node->type == cybNodeChoice ||
+		node->type == cybNodeArchitecture ||
+		node->type == cybNodeElement ||
+		node->type == cybNodeLevel) {
 		
 		if (node->type == cybNodeSubmachineState && node->link && node->link->ref) {
 			printf("%sLink to SM: %s\n", levelspace, node->link->ref);
@@ -574,6 +596,7 @@ int cyberiada_print_node(CyberiadaNode* node, int level)
 	}
 	
 	cyberiada_print_action(node->actions, level + 1);
+	cyberiada_print_records(node->records, levelspace);
 	
 	printf("%sChildren:\n", levelspace);
 	for (cur_node = node->children; cur_node; cur_node = cur_node->next) {
@@ -632,6 +655,7 @@ int cyberiada_print_edge(CyberiadaEdge* edge)
 			   edge->geometry_label_rect->height);
 	}
 	cyberiada_print_action(edge->action, 2);
+	cyberiada_print_records(edge->records, "  ");
 	return CYBERIADA_NO_ERROR;
 }
 

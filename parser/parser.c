@@ -243,7 +243,7 @@ int parse_arguments(int argc, char** argv)
 const char* diff_flag_names[] = {
 	"added", "removed", "type", "title", "actions", "parent", "link", "comment", "color", "geometry",
 	"collapsed", "source", "target", "trigger", "guard", "behavior", "propagation", "subject", "meta",
-	"elements"
+	"elements", "records"
 };
 
 size_t diff_flag_names_count = sizeof(diff_flag_names) / sizeof(char*);
@@ -321,7 +321,7 @@ static char** utf8_arguments(int* argc)
 int main(int argc, char** argv)
 {
 	int command = 0;
-	int flags = CYBERIADA_FLAG_NO;
+	int flags = CYBERIADA_FLAG_ARCHITECTURE; /* the tool reads the architectures too */
     const char *source_filename, *dest_filename;
 	int silent = 0, require_initial = 0, ignore_comments = 1, reconstruct = 0, reconstruct_sm = 0, skip = 0,
 		skip_empty = 0, simplify = 0, skip_meta = 0, strict = 0;

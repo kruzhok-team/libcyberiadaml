@@ -453,13 +453,15 @@ static HTreeNode* cyberiada_node_to_htree(CyberiadaNode* node, int estimate)
 	if (!node || !(node->id) || cyberiada_geometry_skip_node(node)) {
 		return NULL;
 	}
-	if (node->type == cybNodeSM) {
+	if (node->type == cybNodeSM || node->type == cybNodeArchitecture) {
 		type = htTree;
 	} else if (node->type == cybNodeCompositeState) {
 		type = htCompositeNode;
 	} else if (node->type == cybNodeRegion) {
 		type = htRegion;
-	} else if (node->type & (cybNodeSimpleState | cybNodeSubmachineState | cybNodeChoice)) {
+	} else if (node->type & (cybNodeSimpleState | cybNodeSubmachineState | cybNodeChoice |
+							 cybNodeElement | cybNodeLevel)) {
+		/* an element holds its ports as a submachine state its points */
 		type = htSimpleNode;
 	} else if (node->type & (cybNodeComment | cybNodeFormalComment)) {
 		/* a comment keeps its geometry but is excluded from the SM border bounds,
@@ -468,7 +470,7 @@ static HTreeNode* cyberiada_node_to_htree(CyberiadaNode* node, int estimate)
 	} else if (node->type & (cybNodeInitial | cybNodeFinal | cybNodeTerminate |
 							 cybNodeEntryPoint | cybNodeExitPoint |
 							 cybNodeShallowHistory | cybNodeDeepHistory |
-							 cybNodeFork | cybNodeJoin)) {
+							 cybNodeFork | cybNodeJoin | cybNodePort | cybNodeJunction)) {
 		type = htPoint;
 	} else {
 		ERROR("Cannot convert node to htree, bad type: %d\n", node->type);
@@ -1097,6 +1099,10 @@ int cyberiada_reconstruct_document_geometry_with(CyberiadaDocument* doc, int rec
 	if (!doc) {
 		return CYBERIADA_BAD_PARAMETER;
 	}
+	if (cyberiada_document_is_architecture(doc)) {
+		/* no layout of an architecture: the editor places it */
+		return CYBERIADA_NOT_IMPLEMENTED;
+	}
 
 	/* the geometry clean resets the format fields - keep the caller's
 	   formats so the reconstructed geometry comes back converted;
@@ -1157,6 +1163,10 @@ static int cyberiada_seeded_document_geometry(CyberiadaDocument* doc, int recons
 
 	if (!doc) {
 		return CYBERIADA_BAD_PARAMETER;
+	}
+	if (cyberiada_document_is_architecture(doc)) {
+		/* no layout of an architecture: the editor places it */
+		return CYBERIADA_NOT_IMPLEMENTED;
 	}
 	if (doc->node_coord_format == coordNone) {
 		doc->node_coord_format = coordLocalCenter;
@@ -1744,7 +1754,8 @@ int cyberiada_check_nodes_geometry(CyberiadaNode* nodes, CyberiadaGeometryFormat
 			}
 		} else if (n->type == cybNodeSM || n->type == cybNodeSimpleState || n->type == cybNodeCompositeState ||
 				   n->type == cybNodeSubmachineState || n->type == cybNodeChoice ||
-				   n->type == cybNodeComment || n->type == cybNodeFormalComment) {
+				   n->type == cybNodeComment || n->type == cybNodeFormalComment ||
+				   n->type == cybNodeArchitecture || n->type == cybNodeElement || n->type == cybNodeLevel) {
 			if (n->geometry_point) {
 				ERROR("Rect (node %s) has point geometry\n", n->id);
 				return CYBERIADA_FORMAT_ERROR;

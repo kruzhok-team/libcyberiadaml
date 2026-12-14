@@ -31,6 +31,7 @@
 
 #include "cyberiadaml.h"
 #include "cyb_actions.h"
+#include "cyb_arch.h"
 #include "cyb_error.h"
 #include "cyb_file.h"
 #include "cyb_graph.h"
@@ -92,6 +93,8 @@
 #define GRAPHML_CYB_GRAPH_VERTEX_EXIT_POINT      "exitPoint"
 #define GRAPHML_CYB_GRAPH_VERTEX_FORK            "fork"
 #define GRAPHML_CYB_GRAPH_VERTEX_JOIN            "join"
+#define GRAPHML_CYB_GRAPH_VERTEX_PORT            "port"
+#define GRAPHML_CYB_GRAPH_VERTEX_JUNCTION        "junction"
 
 #define GRAPHML_CYB_COMMENT_FORMAL               "formal"
 #define GRAPHML_CYB_COMMENT_INFORMAL             "informal"
@@ -325,6 +328,8 @@ typedef struct {
 	CyberiadaList*    unmarked_regions; /* the region nodes read without the dRegion key */
 	CyberiadaList*    dropped_nodes;    /* the repeated meta nodes dropped in the non-strict mode */
 	int               lapki;            /* a Lapki dialect repair was applied */
+	int               arch;             /* the document is an architecture (EXT-ARCH) */
+	CyberiadaList*    arch_graphs;      /* the elements and levels with a nested graph read */
 } CyberiadaParserContext; 
 
 /* -----------------------------------------------------------------------------
@@ -377,11 +382,14 @@ typedef enum {
 	gpsNodeAction,
 	gpsNodeStart,
 	gpsMeta,
+	/* Architecture format states: the content of a nested graph */
+	gpsArchGraph,
 	/* The element skipped with its content */
 	gpsSkip,
 	/* The invalid states */
 	gpsInvalid,
-	gpsInvalidMeta
+	gpsInvalidMeta,
+	gpsInvalidArch
 } GraphProcessorState;
 
 /*#ifdef __DEBUG__
@@ -1203,6 +1211,36 @@ static const CyberidaVertex cyberiada_vertexes[] = {
 };
 static const size_t cyberiada_vertexes_count = sizeof(cyberiada_vertexes) / sizeof(CyberidaVertex); 
 
+/* the state machine keys of a node the architecture dialect does not have (3.1-3) and
+   the draft node field that keeps each, 0 for none */
+#define CYBERIADA_ARCH_DRAFT_FORMAL_NAME  1
+#define CYBERIADA_ARCH_DRAFT_COLLAPSED    2
+#define CYBERIADA_ARCH_DRAFT_LINK         4
+
+typedef struct {
+	const char*  name;
+	unsigned int draft;
+} CyberiadaArchForeignKey;
+
+static const CyberiadaArchForeignKey cyberiada_arch_foreign_keys[] = {
+	{ GRAPHML_CYB_KEY_STATE_MACHINE_NAME, 0 },
+	{ GRAPHML_CYB_KEY_REGION_NAME,        0 },
+	{ GRAPHML_CYB_KEY_SUBMACHINE_NAME,    CYBERIADA_ARCH_DRAFT_LINK },
+	{ GRAPHML_CYB_KEY_COLLAPSED_NAME,     CYBERIADA_ARCH_DRAFT_COLLAPSED },
+	{ GRAPHML_CYB_KEY_FORMAL_NAME_NAME,   CYBERIADA_ARCH_DRAFT_FORMAL_NAME },
+};
+
+static const CyberiadaArchForeignKey* cyberiada_arch_foreign_key(const char* name)
+{
+	size_t i;
+	for (i = 0; i < sizeof(cyberiada_arch_foreign_keys) / sizeof(*cyberiada_arch_foreign_keys); i++) {
+		if (strcmp(name, cyberiada_arch_foreign_keys[i].name) == 0) {
+			return cyberiada_arch_foreign_keys + i;
+		}
+	}
+	return NULL;
+}
+
 static const char* cyberiada_init_table_find_id(const char* element, const char* name, size_t* index)
 {
 	size_t i;
@@ -1449,6 +1487,7 @@ static void cyberiada_parser_free_key_map(CyberiadaParserContext* ctx)
 	cyberiada_list_free(&(ctx->key_map));
 	cyberiada_list_free(&(ctx->unmarked_regions));
 	cyberiada_list_free(&(ctx->dropped_nodes));
+	cyberiada_list_free(&(ctx->arch_graphs));
 }
 
 /* the node and edge identifiers of the state machine (5.9) */
@@ -1518,6 +1557,16 @@ static GraphProcessorState handle_new_init_data(xmlNode* xml_node,
 		}
 		{
 			char* text = cyberiada_get_element_text(xml_node);
+			if (ctx->arch) {
+				if (text && strcmp(text, CYBERIADA_ARCH_FORMAT) == 0) {
+					cyberiada_copy_string(&(doc->format), &(doc->format_len), CYBERIADA_ARCH_FORMAT);
+					free(text);
+					return gpsInit;
+				}
+				ERROR("Bad Cyberiada-GraphML format: %s\n", text ? text : "");
+				free(text);
+				return gpsInvalid;
+			}
 			if (text && (strcmp(text, CYBERIADA_FORMAT_CYBERIADAML) == 0 ||
 						 (!ctx->strict && strcmp(text, CYBERIADA_FORMAT_NO_VERSION) == 0))) {
 				/* Lapki writes the format without the version */
@@ -1776,6 +1825,207 @@ static GraphProcessorState handle_node_data_value(const char* key_name, const ch
 	return gpsNode;
 }
 
+/* -----------------------------------------------------------------------------
+ * Architecture handlers for the GraphML processor (EXT-ARCH)
+ * ----------------------------------------------------------------------------- */
+
+/* the state machine keys of the node an architecture has (3.1-3): the strict mode
+   refuses them, a draft keeps what its nodes can hold for the check */
+static GraphProcessorState handle_arch_foreign_key(const CyberiadaArchForeignKey* key, const char* buffer,
+												   CyberiadaNode* current, CyberiadaParserContext* ctx)
+{
+	if (ctx->strict) {
+		ERROR("ARCH: the key %s of the node %s is not in the architecture dialect (CGML-ARCH-3.1-3)\n",
+			  key->name, current->id);
+		return gpsInvalidArch;
+	}
+	if (key->draft == CYBERIADA_ARCH_DRAFT_FORMAL_NAME) {
+		if (current->formal_title != NULL) {
+			ERROR("Trying to set node %s formal title twice\n", current->id);
+			return gpsInvalid;
+		}
+		cyberiada_copy_string(&(current->formal_title), &(current->formal_title_len), buffer);
+		cyberiada_string_trim(current->formal_title);
+	} else if (key->draft == CYBERIADA_ARCH_DRAFT_COLLAPSED) {
+		current->collapsed_flag = 1;
+	} else if (key->draft == CYBERIADA_ARCH_DRAFT_LINK) {
+		if (current->link != NULL) {
+			ERROR("Trying to set submachine node %s link twice\n", current->id);
+			return gpsInvalid;
+		}
+		current->link = cyberiada_new_link(buffer);
+	} else {
+		ERROR("The key %s of the node %s has no place in an architecture\n", key->name, current->id);
+		return gpsInvalid;
+	}
+	return gpsNode;
+}
+
+static GraphProcessorState handle_arch_node_data_value(const char* key_name, const char* buffer,
+													   CyberiadaDocument* doc, CyberiadaNode* current,
+													   CyberiadaParserContext* ctx)
+{
+	size_t i;
+	const CyberiadaMetaStringList* first;
+	const CyberiadaArchForeignKey* foreign = cyberiada_arch_foreign_key(key_name);
+	if (foreign) {
+		return handle_arch_foreign_key(foreign, buffer, current, ctx);
+	}
+	if (strcmp(key_name, GRAPHML_CYB_KEY_VERTEX_NAME) == 0) {
+		char* kind = NULL;
+		cyberiada_copy_string(&kind, NULL, buffer);
+		cyberiada_string_trim(kind);
+		if (kind && strcmp(kind, GRAPHML_CYB_GRAPH_VERTEX_PORT) == 0) {
+			current->type = cybNodePort;
+		} else if (kind && strcmp(kind, GRAPHML_CYB_GRAPH_VERTEX_JUNCTION) == 0) {
+			current->type = cybNodeJunction;
+		} else {
+			/* a pseudostate is a draft the check reports (5-1), any other value no vertex */
+			for (i = 0; i < cyberiada_vertexes_count; i++) {
+				if (kind && strcmp(kind, cyberiada_vertexes[i].name) == 0) {
+					current->type = cyberiada_vertexes[i].type;
+					break;
+				}
+			}
+			if (i == cyberiada_vertexes_count) {
+				ERROR("Unknown vertex type '%s'\n", buffer);
+				free(kind);
+				return gpsInvalid;
+			}
+		}
+		free(kind);
+		return gpsNode;
+	}
+	if (strcmp(key_name, GRAPHML_CYB_KEY_DATA_NAME) == 0 &&
+		current->type != cybNodeComment && current->type != cybNodeFormalComment) {
+		if (current->records != NULL) {
+			ERROR("Trying to set node %s data twice\n", current->id);
+			return gpsInvalid;
+		}
+		if (cyberiada_arch_parse_records(buffer, &(current->records)) != CYBERIADA_NO_ERROR) {
+			return gpsInvalid;
+		}
+		first = current->records;
+		if (current->type == cybNodeElement && first && first->name &&
+			strcmp(first->name, CYBERIADA_ARCH_RECORD_LEVEL) == 0) {
+			current->type = cybNodeLevel;
+		}
+		return gpsNode;
+	}
+	if (strcmp(key_name, GRAPHML_CYB_KEY_DATA_NAME) == 0) {
+		if (current->comment_data != NULL && current->comment_data->body) {
+			ERROR("Trying to set node %s body twice\n", current->id);
+			return gpsInvalid;
+		}
+		if (!current->comment_data) {
+			current->comment_data = cyberiada_new_comment_data();
+		}
+		cyberiada_copy_string(&(current->comment_data->body),
+							  &(current->comment_data->body_len), buffer);
+		if (cyberiada_graph_node_is_meta(current) && !doc->meta_info &&
+			current->parent && current->parent->type == cybNodeArchitecture &&
+			cyberiada_arch_decode_meta(doc, buffer, ctx->strict) != CYBERIADA_NO_ERROR) {
+			ERROR("Error while decoding the architecture metainformation\n");
+			return gpsInvalidMeta;
+		}
+		return gpsNode;
+	}
+	if (strcmp(key_name, GRAPHML_CYB_KEY_ARENA_REFERENCE_ID_NAME) == 0) {
+		ERROR("Bad data key attribute '%s'\n", key_name);
+		return gpsInvalid;
+	}
+	return handle_node_data_value(key_name, buffer, doc, current, ctx);
+}
+
+/* the root graph and the nested graph of an element (its ports) or a level */
+static GraphProcessorState handle_arch_graph(xmlNode* xml_node,
+											 CyberiadaDocument* doc,
+											 NodeStack** stack,
+											 CyberiadaParserContext* ctx)
+{
+	char buffer[MAX_STR_LEN];
+	size_t buffer_len = sizeof(buffer);
+	CyberiadaSM* sm = doc->state_machines;
+	CyberiadaNode* parent = node_stack_current_node(stack);
+	if (cyberiada_get_attr_value(buffer, buffer_len,
+								 xml_node,
+								 GRAPHML_ID_ATTRIBUTE) != CYBERIADA_NO_ERROR) {
+		return gpsInvalid;
+	}
+	if (parent == NULL) {
+		while (sm->next) sm = sm->next;
+		if (sm->nodes != NULL) {
+			/* one top-level graph (ARCH-2): a draft keeps the next one for the check */
+			if (ctx->strict) {
+				ERROR("ARCH: a second top-level graph %s (CGML-ARCH-3.2-1)\n", buffer);
+				return gpsInvalidArch;
+			}
+			sm->next = cyberiada_new_sm();
+			sm = sm->next;
+		}
+		sm->nodes = cyberiada_new_node(buffer);
+		sm->nodes->type = cybNodeArchitecture;
+		node_stack_set_top_node(stack, sm->nodes);
+		return gpsGraph;
+	}
+	/* the nested graph carries no keys; the node stays current, so its nodes attach
+	   directly to it */
+	if (parent->type != cybNodeElement && parent->type != cybNodeLevel) {
+		ERROR("The nested graph %s is allowed only in an element or a level\n", buffer);
+		return gpsInvalid;
+	}
+	if (cyberiada_list_find_data(&(ctx->arch_graphs), parent)) {
+		ERROR("The node %s has a second nested graph\n", parent->id);
+		return gpsInvalid;
+	}
+	cyberiada_list_add(&(ctx->arch_graphs), "", parent);
+	return gpsArchGraph;
+}
+
+static GraphProcessorState handle_arch_node(xmlNode* xml_node,
+											CyberiadaDocument* doc,
+											NodeStack** stack,
+											CyberiadaParserContext* ctx)
+{
+	GraphProcessorState next = handle_new_node(xml_node, doc, stack, ctx);
+	CyberiadaNode* node = node_stack_current_node(stack);
+	if (next == gpsNode && node) {
+		/* an element until its keys tell otherwise */
+		node->type = cybNodeElement;
+	}
+	return next;
+}
+
+/* the edges belong to the root graph (3.2-2): a draft moves them there */
+static GraphProcessorState handle_arch_nested_edge(xmlNode* xml_node,
+												   CyberiadaDocument* doc,
+												   NodeStack** stack,
+												   CyberiadaParserContext* ctx)
+{
+	if (ctx->strict) {
+		ERROR("ARCH: an edge in a nested graph (CGML-ARCH-3.2-2)\n");
+		return gpsInvalidArch;
+	}
+	return handle_new_edge(xml_node, doc, stack, ctx);
+}
+
+static GraphProcessorState handle_arch_graph_data(xmlNode* xml_node,
+												  CyberiadaDocument* doc,
+												  NodeStack** stack,
+												  CyberiadaParserContext* ctx)
+{
+	(void)xml_node; /* unused parameter */
+	(void)doc; /* unused parameter */
+	(void)stack; /* unused parameter */
+	/* the nested graph has no node to hold a key */
+	if (ctx->strict) {
+		ERROR("ARCH: a key of a nested graph (CGML-ARCH-3.1-3)\n");
+		return gpsInvalidArch;
+	}
+	ERROR("A nested graph of an architecture has no keys\n");
+	return gpsInvalid;
+}
+
 static GraphProcessorState handle_node_data(xmlNode* xml_node,
 											CyberiadaDocument* doc,
 											NodeStack** stack,
@@ -1816,7 +2066,11 @@ static GraphProcessorState handle_node_data(xmlNode* xml_node,
 	{
 		GraphProcessorState next;
 		char* text = cyberiada_get_element_text(xml_node);
-		next = handle_node_data_value(key_name, text ? text : "", doc, current, ctx);
+		if (ctx->arch) {
+			next = handle_arch_node_data_value(key_name, text ? text : "", doc, current, ctx);
+		} else {
+			next = handle_node_data_value(key_name, text ? text : "", doc, current, ctx);
+		}
 		free(text);
 		return next;
 	}
@@ -1885,7 +2139,16 @@ static GraphProcessorState handle_edge_data_value(const char* key_name, const ch
 												   CyberiadaEdge* current,
 												   CyberiadaParserContext* ctx)
 {
-	if (strcmp(key_name, GRAPHML_CYB_KEY_DATA_NAME) == 0) {
+	if (ctx->arch && strcmp(key_name, GRAPHML_CYB_KEY_DATA_NAME) == 0) {
+		/* a connection has records (label/), not a transition action */
+		if (current->records != NULL) {
+			ERROR("Trying to set edge %s data twice\n", current->id);
+			return gpsInvalid;
+		}
+		if (cyberiada_arch_parse_records(buffer, &(current->records)) != CYBERIADA_NO_ERROR) {
+			return gpsInvalid;
+		}
+	} else if (strcmp(key_name, GRAPHML_CYB_KEY_DATA_NAME) == 0) {
 		if (current->action != NULL) {
 			ERROR("Trying to set edge %s action twice\n", current->id);
 			return gpsInvalid;
@@ -2156,6 +2419,29 @@ static ProcessorTransition cyb_processor_state_table[] = {
 };
 static const size_t cyb_processor_state_table_size = sizeof(cyb_processor_state_table) / sizeof(ProcessorTransition);
 
+static ProcessorTransition arch_processor_state_table[] = {
+	{gpsInit,                GRAPHML_DATA_ELEMENT,  &handle_new_init_data},
+	{gpsInit,                GRAPHML_KEY_ELEMENT,   &handle_new_init_key},
+	{gpsInit,                GRAPHML_GRAPH_ELEMENT, &handle_arch_graph},
+	{gpsGraph,               GRAPHML_NODE_ELEMENT,  &handle_arch_node},
+	{gpsGraph,               GRAPHML_EDGE_ELEMENT,  &handle_new_edge},
+	{gpsGraph,               GRAPHML_DATA_ELEMENT,  &handle_node_data},
+	{gpsNode,                GRAPHML_DATA_ELEMENT,  &handle_node_data},
+	{gpsNode,                GRAPHML_GRAPH_ELEMENT, &handle_arch_graph},
+	{gpsArchGraph,           GRAPHML_NODE_ELEMENT,  &handle_arch_node},
+	{gpsArchGraph,           GRAPHML_EDGE_ELEMENT,  &handle_arch_nested_edge},
+	{gpsArchGraph,           GRAPHML_DATA_ELEMENT,  &handle_arch_graph_data},
+	{gpsEdge,                GRAPHML_DATA_ELEMENT,  &handle_edge_data},
+	{gpsNodeGeometry,        GRAPHML_POINT_ELEMENT, &handle_node_point},
+	{gpsNodeGeometry,        GRAPHML_RECT_ELEMENT,  &handle_node_rect},
+	{gpsEdgeGeometry,        GRAPHML_POINT_ELEMENT, &handle_edge_point},
+	{gpsEdgeSourcePoint,     GRAPHML_POINT_ELEMENT, &handle_edge_source_point},
+	{gpsEdgeTargetPoint,     GRAPHML_POINT_ELEMENT, &handle_edge_target_point},
+	{gpsEdgeLabelGeometry,   GRAPHML_POINT_ELEMENT, &handle_edge_label_point},
+	{gpsEdgeLabelGeometry,   GRAPHML_RECT_ELEMENT,  &handle_edge_label_rect},
+};
+static const size_t arch_processor_state_table_size = sizeof(arch_processor_state_table) / sizeof(ProcessorTransition);
+
 static ProcessorTransition yed_processor_state_table[] = {
 	{gpsInit,         GRAPHML_GRAPH_ELEMENT,    &handle_new_graph},
 	{gpsGraph,        GRAPHML_NODE_ELEMENT,     &handle_new_yed_node},
@@ -2234,6 +2520,9 @@ static int cyberiada_build_graphs(xmlNode* xml_root,
 		}
 		if (*gps == gpsInvalidMeta) {
 			return CYBERIADA_METADATA_FORMAT_ERROR;
+		}
+		if (*gps == gpsInvalidArch) {
+			return CYBERIADA_ARCH_ERROR;
 		}
 		if (cur_xml_node->children && *gps != gpsSkip) {
 			res = cyberiada_build_graphs(cur_xml_node->children, doc, stack, gps,
@@ -2419,6 +2708,51 @@ static int cyberiada_decode_cyberiada_xml(xmlNode* root, CyberiadaDocument* doc,
 	}
 	cyberiada_destroy_node(meta_node);
 	*/
+	return CYBERIADA_NO_ERROR;
+}
+
+/* the gFormat of an architecture, looked up before the keys are read */
+static int cyberiada_xml_is_architecture(xmlNode* root)
+{
+	xmlNode* n;
+	int found = 0;
+	for (n = root->children; n && !found; n = n->next) {
+		if (n->type == XML_ELEMENT_NODE && strcmp((const char*)n->name, GRAPHML_DATA_ELEMENT) == 0) {
+			char* text = cyberiada_get_element_text(n);
+			found = text && strcmp(text, CYBERIADA_ARCH_FORMAT) == 0;
+			free(text);
+		}
+	}
+	return found;
+}
+
+static int cyberiada_decode_arch_xml(xmlNode* root, CyberiadaDocument* doc, CyberiadaParserContext* ctx)
+{
+	GraphProcessorState gps = gpsInit;
+	NodeStack* stack = NULL;
+	int res;
+
+	ctx->cyb_format = 1;
+	if ((res = cyberiada_build_graphs(root->children, doc, &stack, &gps,
+									  arch_processor_state_table,
+									  arch_processor_state_table_size,
+									  ctx)) != CYBERIADA_NO_ERROR) {
+		node_stack_free(&stack);
+		return res;
+	}
+	if (!node_stack_empty(&stack)) {
+		ERROR("error with node stack\n");
+		node_stack_free(&stack);
+		return CYBERIADA_FORMAT_ERROR;
+	}
+	if (!doc->format || strcmp(doc->format, CYBERIADA_ARCH_FORMAT) != 0) {
+		ERROR("The %s format tag not found\n", CYBERIADA_ARCH_FORMAT);
+		return CYBERIADA_FORMAT_ERROR;
+	}
+	if (!doc->state_machines || !doc->state_machines->nodes) {
+		ERROR("The architecture has no graph\n");
+		return CYBERIADA_FORMAT_ERROR;
+	}
 	return CYBERIADA_NO_ERROR;
 }
 
@@ -3224,6 +3558,78 @@ static int cyberiada_update_metainfo_comment(CyberiadaDocument* doc)
 	return CYBERIADA_NO_ERROR;
 }
 
+/* the architecture after its graphs are read: the connections, the identifiers, the
+   geometry as a state machine has it (no layout) and, strict, the EXT-ARCH rules */
+static int cyberiada_process_arch_document(CyberiadaDocument* doc, int flags, NamesList** nl)
+{
+	CyberiadaSM* sm;
+	CyberiadaEdge* e;
+	int res, declared_geometry;
+	int skip_geometry = flags & CYBERIADA_FLAG_SKIP_GEOMETRY;
+	const int no_layout = ~(CYBERIADA_FLAG_RECONSTRUCT_GEOMETRY | CYBERIADA_FLAG_RECONSTRUCT_SM_GEOMETRY);
+
+	for (sm = doc->state_machines; sm; sm = sm->next) {
+		for (e = sm->edges; e; e = e->next) {
+			if (e->type != cybEdgeComment) {
+				e->type = cybEdgeConnection;
+			}
+		}
+		if ((res = cyberiada_graphs_reconstruct_node_identifiers(sm->nodes, nl,
+																 flags & CYBERIADA_FLAG_SIMPLIFY_IDS)) != CYBERIADA_NO_ERROR) {
+			ERROR("error: cannot reconstruct graph nodes' indentifiers\n");
+			return res;
+		}
+	}
+	if ((res = cyberiada_graphs_reconstruct_edge_identifiers(doc, nl,
+															 flags & CYBERIADA_FLAG_SIMPLIFY_IDS)) != CYBERIADA_NO_ERROR) {
+		ERROR("error: cannot reconstruct graph edges' identifier\n");
+		return res;
+	}
+
+	/* a CGML_META without a body: the empty metainformation */
+	if (!doc->meta_info && cyberiada_find_meta_node(doc->state_machines->nodes->children)) {
+		if (!(doc->meta_info = cyberiada_arch_new_meta())) {
+			return CYBERIADA_MEMORY_ERROR;
+		}
+	}
+
+	declared_geometry = (cyberiada_document_declared_geometry(doc, &(doc->geometry_format)) == CYBERIADA_NO_ERROR);
+	for (sm = doc->state_machines; sm; sm = sm->next) {
+		if (!skip_geometry &&
+			((res = cyberiada_check_nodes_geometry(sm->nodes, doc->geometry_format)) != CYBERIADA_NO_ERROR ||
+			 (res = cyberiada_check_edges_geometry(sm->edges)) != CYBERIADA_NO_ERROR)) {
+			ERROR("error: architecture %s has bad geometry\n", sm->nodes->id);
+			return res;
+		}
+		if ((res = cyberiada_check_node_ids(sm->nodes, sm->nodes)) != CYBERIADA_NO_ERROR) {
+			ERROR("error: architecture %s has non unique node ids\n", sm->nodes->id);
+			return res;
+		}
+	}
+
+	if (skip_geometry) {
+		cyberiada_clean_document_geometry(doc);
+	} else if (cyberiada_document_has_geometry(doc)) {
+		if (doc->geometry_format != cybgeomFull) {
+			cyberiada_size_loose_document_geometry(doc);
+		}
+		if ((res = cyberiada_import_document_geometry(doc, flags & no_layout, cybxmlCyberiada10)) != CYBERIADA_NO_ERROR) {
+			return res;
+		}
+		if (!declared_geometry) {
+			doc->geometry_format = cybgeomFull;
+		}
+	} else {
+		cyberiada_document_no_geometry(doc);
+		doc->geometry_format = cybgeomNone;
+	}
+
+	if (flags & CYBERIADA_FLAG_STRICT) {
+		return cyberiada_check_arch(doc);
+	}
+	return CYBERIADA_NO_ERROR;
+}
+
 /* -----------------------------------------------------------------------------
  * GraphML reader interface
  * ----------------------------------------------------------------------------- */
@@ -3315,6 +3721,8 @@ static int cyberiada_process_decode_sm_document(CyberiadaDocument* cyb_doc, xmlD
 	parser_ctx.unmarked_regions = NULL;
 	parser_ctx.dropped_nodes = NULL;
 	parser_ctx.lapki = 0;
+	parser_ctx.arch = 0;
+	parser_ctx.arch_graphs = NULL;
 	
 	do {
 
@@ -3335,6 +3743,22 @@ static int cyberiada_process_decode_sm_document(CyberiadaDocument* cyb_doc, xmlD
 		}
 
 		cyb_doc->state_machines = cyberiada_new_sm();
+
+		if (format == cybxmlCyberiada10 && cyberiada_xml_is_architecture(root)) {
+			/* an architecture is read only on request: a state machine reader never
+			   takes it for a machine */
+			if (!(flags & CYBERIADA_FLAG_ARCHITECTURE)) {
+				ERROR("The document is an architecture (%s): read it with CYBERIADA_FLAG_ARCHITECTURE\n",
+					  CYBERIADA_ARCH_FORMAT);
+				res = CYBERIADA_FORMAT_ERROR;
+				break;
+			}
+			parser_ctx.arch = 1;
+			if ((res = cyberiada_decode_arch_xml(root, cyb_doc, &parser_ctx)) == CYBERIADA_NO_ERROR) {
+				res = cyberiada_process_arch_document(cyb_doc, flags, &nl);
+			}
+			break;
+		}
 		
 		/* DEBUG("reading format %d\n", format); */
 		if (format == cybxmlYED) {
@@ -3714,6 +4138,28 @@ static int cyberiada_write_geometry_point_cyberiada(xmlTextWriterPtr writer, Cyb
 	return CYBERIADA_NO_ERROR;
 }
 
+/* the records of an architecture element, level or connection: the dData body */
+static int cyberiada_write_records_cyberiada(xmlTextWriterPtr writer, const CyberiadaMetaStringList* records,
+											 int indent)
+{
+	int res, written;
+	char* text = NULL;
+
+	XML_WRITE_OPEN_E_I(writer, GRAPHML_DATA_ELEMENT, indent);
+	XML_WRITE_ATTR(writer, GRAPHML_KEY_ATTRIBUTE, GRAPHML_CYB_KEY_DATA);
+	if ((res = cyberiada_arch_encode_records(records, &text)) != CYBERIADA_NO_ERROR) {
+		return res;
+	}
+	written = xmlTextWriterWriteString(writer, (const xmlChar *)(text ? text : ""));
+	free(text);
+	if (written < 0) {
+		ERROR("xml text error %d\n", written);
+		return CYBERIADA_XML_ERROR;
+	}
+	XML_WRITE_CLOSE_E(writer);
+	return CYBERIADA_NO_ERROR;
+}
+
 static int cyberiada_write_node_cyberiada(xmlTextWriterPtr writer, CyberiadaNode* node, int indent)
 {
 	int res, found;
@@ -3938,7 +4384,11 @@ static int cyberiada_write_edge_cyberiada(xmlTextWriterPtr writer, CyberiadaEdge
 	XML_WRITE_ATTR(writer, GRAPHML_SOURCE_ATTRIBUTE, edge->source_id);
 	XML_WRITE_ATTR(writer, GRAPHML_TARGET_ATTRIBUTE, edge->target_id);
 
-	if (edge->action) {
+	if (edge->records) {
+		if ((res = cyberiada_write_records_cyberiada(writer, edge->records, indent + 1)) != CYBERIADA_NO_ERROR) {
+			return res;
+		}
+	} else if (edge->action) {
 		XML_WRITE_OPEN_E_I(writer, GRAPHML_DATA_ELEMENT, indent + 1);
 		XML_WRITE_ATTR(writer, GRAPHML_KEY_ATTRIBUTE, GRAPHML_CYB_KEY_DATA);
 		if (lapki && edge->source && edge->source->type == cybNodeInitial && !edge->action->next &&
@@ -4111,6 +4561,260 @@ static int cyberiada_write_sm_cyberiada(CyberiadaSM* sm, xmlTextWriterPtr writer
 
 	XML_WRITE_CLOSE_E_I(writer, 1);
 	
+	return CYBERIADA_NO_ERROR;
+}
+
+/* -----------------------------------------------------------------------------
+ * The architecture writer (EXT-ARCH)
+ * ----------------------------------------------------------------------------- */
+
+static int cyberiada_write_data_text(xmlTextWriterPtr writer, const char* key, const char* text, int indent)
+{
+	int res;
+	XML_WRITE_OPEN_E_I(writer, GRAPHML_DATA_ELEMENT, indent);
+	XML_WRITE_ATTR(writer, GRAPHML_KEY_ATTRIBUTE, key);
+	if (text) {
+		XML_WRITE_TEXT(writer, text);
+	}
+	XML_WRITE_CLOSE_E(writer);
+	return CYBERIADA_NO_ERROR;
+}
+
+static int cyberiada_write_arch_node_cyberiada(xmlTextWriterPtr writer, CyberiadaNode* node, int indent)
+{
+	int res = CYBERIADA_NO_ERROR;
+	size_t i;
+	CyberiadaNode* child;
+	const char* vertex = NULL;
+	char buffer[MAX_STR_LEN];
+
+	XML_WRITE_OPEN_E_I(writer, GRAPHML_NODE_ELEMENT, indent);
+	XML_WRITE_ATTR(writer, GRAPHML_ID_ATTRIBUTE, node->id);
+
+	if (node->type == cybNodeComment || node->type == cybNodeFormalComment) {
+		res = cyberiada_write_data_text(writer, GRAPHML_CYB_KEY_COMMENT,
+										node->type == cybNodeFormalComment ?
+										GRAPHML_CYB_COMMENT_FORMAL : GRAPHML_CYB_COMMENT_INFORMAL, indent + 1);
+	} else if (node->type == cybNodePort) {
+		vertex = GRAPHML_CYB_GRAPH_VERTEX_PORT;
+	} else if (node->type == cybNodeJunction) {
+		vertex = GRAPHML_CYB_GRAPH_VERTEX_JUNCTION;
+	} else if (node->type != cybNodeElement && node->type != cybNodeLevel) {
+		/* a pseudostate of a draft */
+		for (i = 0; i < cyberiada_vertexes_count; i++) {
+			if (node->type == cyberiada_vertexes[i].type) {
+				vertex = cyberiada_vertexes[i].name;
+				break;
+			}
+		}
+		if (!vertex) {
+			ERROR("Unsupported architecture node type %d\n", node->type);
+			return CYBERIADA_BAD_PARAMETER;
+		}
+	}
+	if (res == CYBERIADA_NO_ERROR && vertex) {
+		res = cyberiada_write_data_text(writer, GRAPHML_CYB_KEY_VERTEX, vertex, indent + 1);
+	}
+	if (res == CYBERIADA_NO_ERROR && node->title) {
+		res = cyberiada_write_data_text(writer, GRAPHML_CYB_KEY_NAME, node->title, indent + 1);
+	}
+	/* the state machine keys of a draft, as it was read */
+	if (res == CYBERIADA_NO_ERROR && node->formal_title) {
+		res = cyberiada_write_data_text(writer, GRAPHML_CYB_KEY_FORMAL_NAME, node->formal_title, indent + 1);
+	}
+	if (res == CYBERIADA_NO_ERROR && node->collapsed_flag) {
+		res = cyberiada_write_data_text(writer, GRAPHML_CYB_KEY_COLLAPSED, NULL, indent + 1);
+	}
+	if (res == CYBERIADA_NO_ERROR && node->link && node->link->ref) {
+		res = cyberiada_write_data_text(writer, GRAPHML_CYB_KEY_SUBMACHINE, node->link->ref, indent + 1);
+	}
+	if (res == CYBERIADA_NO_ERROR && (node->type == cybNodeComment || node->type == cybNodeFormalComment)) {
+		if (node->comment_data && node->comment_data->body) {
+			res = cyberiada_write_data_text(writer, GRAPHML_CYB_KEY_DATA, node->comment_data->body, indent + 1);
+		}
+		if (res == CYBERIADA_NO_ERROR && node->comment_data && node->comment_data->markup) {
+			res = cyberiada_write_data_text(writer, GRAPHML_CYB_KEY_MARKUP, node->comment_data->markup, indent + 1);
+		}
+	} else if (res == CYBERIADA_NO_ERROR && node->records) {
+		res = cyberiada_write_records_cyberiada(writer, node->records, indent + 1);
+	}
+	if (res != CYBERIADA_NO_ERROR) {
+		return res;
+	}
+
+	if (node->geometry_rect) {
+		XML_WRITE_OPEN_E_I(writer, GRAPHML_DATA_ELEMENT, indent + 1);
+		XML_WRITE_ATTR(writer, GRAPHML_KEY_ATTRIBUTE, GRAPHML_CYB_KEY_GEOMETRY);
+		if ((res = cyberiada_write_geometry_rect_cyberiada(writer, node->geometry_rect, indent + 2)) != CYBERIADA_NO_ERROR) {
+			return res;
+		}
+		XML_WRITE_CLOSE_E_I(writer, indent + 1);
+	}
+	if (node->geometry_point) {
+		XML_WRITE_OPEN_E_I(writer, GRAPHML_DATA_ELEMENT, indent + 1);
+		XML_WRITE_ATTR(writer, GRAPHML_KEY_ATTRIBUTE, GRAPHML_CYB_KEY_GEOMETRY);
+		if ((res = cyberiada_write_geometry_point_cyberiada(writer, node->geometry_point, indent + 2)) != CYBERIADA_NO_ERROR) {
+			return res;
+		}
+		XML_WRITE_CLOSE_E_I(writer, indent + 1);
+	}
+	if (node->color && (res = cyberiada_write_data_text(writer, GRAPHML_CYB_KEY_COLOR, node->color, indent + 1)) != CYBERIADA_NO_ERROR) {
+		return res;
+	}
+
+	if (node->children) {
+		/* the nested graph of an element (its ports) or a level: a bare graph without keys */
+		snprintf(buffer, sizeof(buffer), "%s:", node->id);
+		XML_WRITE_OPEN_E_I(writer, GRAPHML_GRAPH_ELEMENT, indent + 1);
+		XML_WRITE_ATTR(writer, GRAPHML_ID_ATTRIBUTE, buffer);
+		XML_WRITE_ATTR(writer, GRAPHML_EDGEDEFAULT_ATTRIBUTE, GRAPHML_EDGEDEFAULT_ATTRIBUTE_VALUE);
+		for (child = node->children; child; child = child->next) {
+			if ((res = cyberiada_write_arch_node_cyberiada(writer, child, indent + 2)) != CYBERIADA_NO_ERROR) {
+				ERROR("error while writing node %s\n", child->id);
+				return res;
+			}
+		}
+		XML_WRITE_CLOSE_E_I(writer, indent + 1);
+	}
+
+	XML_WRITE_CLOSE_E_I(writer, indent);
+	return CYBERIADA_NO_ERROR;
+}
+
+/* the state machine keys a draft uses */
+static unsigned int cyberiada_arch_draft_keys(const CyberiadaNode* nodes)
+{
+	unsigned int used = 0;
+	for (; nodes; nodes = nodes->next) {
+		if (nodes->formal_title) used |= CYBERIADA_ARCH_DRAFT_FORMAL_NAME;
+		if (nodes->collapsed_flag) used |= CYBERIADA_ARCH_DRAFT_COLLAPSED;
+		if (nodes->link) used |= CYBERIADA_ARCH_DRAFT_LINK;
+		used |= cyberiada_arch_draft_keys(nodes->children);
+	}
+	return used;
+}
+
+/* the metainformation node goes first, its body from the metainformation */
+static int cyberiada_arch_update_meta_node(CyberiadaDocument* doc)
+{
+	CyberiadaNode *root = doc->state_machines->nodes, *meta, *prev = NULL;
+
+	if (!doc->meta_info) {
+		return CYBERIADA_NO_ERROR;
+	}
+	for (meta = root->children; meta && !cyberiada_graph_node_is_meta(meta); meta = meta->next) {
+		prev = meta;
+	}
+	if (meta) {
+		if (prev) {
+			prev->next = meta->next;
+			meta->next = root->children;
+			root->children = meta;
+		}
+		if (!meta->comment_data) {
+			meta->comment_data = cyberiada_new_comment_data();
+		} else if (meta->comment_data->body) {
+			free(meta->comment_data->body);
+			meta->comment_data->body = NULL;
+			meta->comment_data->body_len = 0;
+		}
+	} else {
+		meta = cyberiada_new_node(CYBERIADA_META_NODE_DEFAULT_ID);
+		if (!meta) {
+			return CYBERIADA_MEMORY_ERROR;
+		}
+		meta->type = cybNodeFormalComment;
+		meta->parent = root;
+		meta->comment_data = cyberiada_new_comment_data();
+		cyberiada_copy_string(&(meta->title), &(meta->title_len), CYBERIADA_META_NODE_TITLE);
+		meta->next = root->children;
+		root->children = meta;
+	}
+	if (!meta->comment_data) {
+		return CYBERIADA_MEMORY_ERROR;
+	}
+	return cyberiada_encode_meta(doc->meta_info, &(meta->comment_data->body), &(meta->comment_data->body_len));
+}
+
+static int cyberiada_write_arch_document_cyberiada(CyberiadaDocument* doc, xmlTextWriterPtr writer)
+{
+	int res;
+	size_t i;
+	unsigned int used = 0;
+	const GraphMLKey* key;
+	const CyberiadaArchForeignKey* foreign;
+	CyberiadaSM* sm;
+	CyberiadaNode* node;
+	CyberiadaEdge* edge;
+
+	for (sm = doc->state_machines; sm; sm = sm->next) {
+		used |= cyberiada_arch_draft_keys(sm->nodes);
+	}
+
+	XML_WRITE_OPEN_E(writer, GRAPHML_GRAPHML_ELEMENT);
+	XML_WRITE_ATTR(writer, "xmlns", GRAPHML_NAMESPACE_URI);
+	if ((res = cyberiada_write_data_text(writer, GRAPHML_CYB_KEY_FORMAT, CYBERIADA_ARCH_FORMAT, 1)) != CYBERIADA_NO_ERROR) {
+		return res;
+	}
+
+	/* the keys of the dialect, and those of the state machines a draft uses */
+	for (i = 0; i < cyberiada_graphml_keys_count; i++) {
+		key = cyberiada_graphml_keys + i;
+		foreign = cyberiada_arch_foreign_key(key->attr_name);
+		if (!key->standard || (foreign && !(foreign->draft & used))) {
+			continue;
+		}
+		XML_WRITE_OPEN_E_I(writer, GRAPHML_KEY_ELEMENT, 1);
+		XML_WRITE_ATTR(writer, GRAPHML_ID_ATTRIBUTE, key->attr_id);
+		XML_WRITE_ATTR(writer, GRAPHML_FOR_ATTRIBUTE, key->attr_for);
+		XML_WRITE_ATTR(writer, GRAPHML_ATTR_NAME_ATTRIBUTE, key->attr_name);
+		if (key->attr_type) {
+			XML_WRITE_ATTR(writer, GRAPHML_ATTR_TYPE_ATTRIBUTE, key->attr_type);
+		}
+		XML_WRITE_CLOSE_E(writer);
+	}
+
+	for (sm = doc->state_machines; sm; sm = sm->next) {
+		if (!sm->nodes || !sm->nodes->id) {
+			ERROR("The architecture root is required\n");
+			return CYBERIADA_BAD_PARAMETER;
+		}
+		XML_WRITE_OPEN_E_I(writer, GRAPHML_GRAPH_ELEMENT, 1);
+		XML_WRITE_ATTR(writer, GRAPHML_ID_ATTRIBUTE, sm->nodes->id);
+		XML_WRITE_ATTR(writer, GRAPHML_EDGEDEFAULT_ATTRIBUTE, GRAPHML_EDGEDEFAULT_ATTRIBUTE_VALUE);
+		if (sm->nodes->title &&
+			(res = cyberiada_write_data_text(writer, GRAPHML_CYB_KEY_NAME, sm->nodes->title, 2)) != CYBERIADA_NO_ERROR) {
+			return res;
+		}
+		if (sm->nodes->formal_title &&
+			(res = cyberiada_write_data_text(writer, GRAPHML_CYB_KEY_FORMAL_NAME, sm->nodes->formal_title, 2)) != CYBERIADA_NO_ERROR) {
+			return res;
+		}
+		if (sm->nodes->geometry_rect) {
+			XML_WRITE_OPEN_E_I(writer, GRAPHML_DATA_ELEMENT, 2);
+			XML_WRITE_ATTR(writer, GRAPHML_KEY_ATTRIBUTE, GRAPHML_CYB_KEY_GEOMETRY);
+			if ((res = cyberiada_write_geometry_rect_cyberiada(writer, sm->nodes->geometry_rect, 3)) != CYBERIADA_NO_ERROR) {
+				return res;
+			}
+			XML_WRITE_CLOSE_E_I(writer, 2);
+		}
+		for (node = sm->nodes->children; node; node = node->next) {
+			if ((res = cyberiada_write_arch_node_cyberiada(writer, node, 2)) != CYBERIADA_NO_ERROR) {
+				ERROR("error while writing node %s\n", node->id);
+				return res;
+			}
+		}
+		/* every edge in the root graph, after the nodes (3.2-2, 3.2-3) */
+		for (edge = sm->edges; edge; edge = edge->next) {
+			if ((res = cyberiada_write_edge_cyberiada(writer, edge, 2, 0)) != CYBERIADA_NO_ERROR) {
+				ERROR("error while writing edge %s\n", edge->id);
+				return res;
+			}
+		}
+		XML_WRITE_CLOSE_E_I(writer, 1);
+	}
+
+	XML_WRITE_CLOSE_E_I(writer, 0);
 	return CYBERIADA_NO_ERROR;
 }
 
@@ -5003,6 +5707,53 @@ static int cyberiada_lapki_needs_layout(CyberiadaDocument* doc)
 	return 0;
 }
 
+/* an architecture goes in its own dialect only: no yEd, no Lapki */
+static int cyberiada_process_encode_arch_document(CyberiadaDocument* doc, xmlTextWriterPtr writer,
+												  CyberiadaXMLFormat format, int flags)
+{
+	CyberiadaDocument* copy_doc;
+	int res;
+
+	if (format != cybxmlCyberiada10) {
+		ERROR("An architecture is written only in the Cyberiada-GraphML format\n");
+		return CYBERIADA_BAD_PARAMETER;
+	}
+	if (!doc->state_machines || !doc->state_machines->nodes) {
+		ERROR("The architecture root is required\n");
+		return CYBERIADA_BAD_PARAMETER;
+	}
+	if ((flags & CYBERIADA_FLAG_STRICT) && (res = cyberiada_check_arch(doc)) != CYBERIADA_NO_ERROR) {
+		return res;
+	}
+	if (xmlTextWriterStartDocument(writer, NULL, GRAPHML_XML_ENCODING, NULL) < 0) {
+		ERROR("error writing xml start document\n");
+		return CYBERIADA_XML_ERROR;
+	}
+	copy_doc = cyberiada_copy_sm_document(doc);
+	if (!copy_doc) {
+		return CYBERIADA_MEMORY_ERROR;
+	}
+	if (flags & CYBERIADA_FLAG_SKIP_GEOMETRY) {
+		cyberiada_clean_document_geometry(copy_doc);
+	} else {
+		cyberiada_export_document_geometry(copy_doc, flags, cybxmlCyberiada10);
+	}
+	res = cyberiada_arch_update_meta_node(copy_doc);
+	if (res == CYBERIADA_NO_ERROR) {
+		res = cyberiada_write_arch_document_cyberiada(copy_doc, writer);
+	}
+	cyberiada_destroy_sm_document(copy_doc);
+	if (res != CYBERIADA_NO_ERROR) {
+		ERROR("error writing xml %d\n", res);
+		return res;
+	}
+	if (xmlTextWriterEndDocument(writer) < 0) {
+		ERROR("error writing xml end document\n");
+		return CYBERIADA_XML_ERROR;
+	}
+	return CYBERIADA_NO_ERROR;
+}
+
 static int cyberiada_process_encode_sm_document(CyberiadaDocument* doc, xmlTextWriterPtr writer,
 												CyberiadaXMLFormat format, int flags)
 {
@@ -5038,6 +5789,10 @@ static int cyberiada_process_encode_sm_document(CyberiadaDocument* doc, xmlTextW
 	if (!doc) {
 		ERROR("empty SM document to write\n");
 		return CYBERIADA_BAD_PARAMETER;
+	}
+
+	if (cyberiada_document_is_architecture(doc)) {
+		return cyberiada_process_encode_arch_document(doc, writer, format, flags);
 	}
 
 	if (CYBERIADA_FORMAT_IS_YED(format) && (!doc->state_machines || doc->state_machines->next)) {
@@ -5188,6 +5943,7 @@ const char* cyberiada_error_str(int error_code)
 	case CYBERIADA_NOT_IMPLEMENTED:       return "Not Implemented";
 	case CYBERIADA_MEMORY_ERROR:          return "Insufficient Memory";
 	case CYBERIADA_FA_ERROR:              return "Cyberiada Finite Automaton Error";
+	case CYBERIADA_ARCH_ERROR:            return "Cyberiada Architecture Error";
 	default:                              return "Unknown error code";
 	}
 }

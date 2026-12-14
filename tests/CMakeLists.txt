@@ -40,6 +40,9 @@ file(COPY ${TEST_DIAGRAMS} DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/diagrams)
 file(GLOB TEST_FA_DIAGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/diagrams/fa/*.graphml)
 file(COPY ${TEST_FA_DIAGRAMS} DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/diagrams/fa)
 
+file(GLOB TEST_ARCH_DIAGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/diagrams/arch/*.graphml)
+file(COPY ${TEST_ARCH_DIAGRAMS} DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/diagrams/arch)
+
 file(GLOB TEST_GOOD ${CMAKE_CURRENT_SOURCE_DIR}/good/*)
 file(COPY ${TEST_GOOD} DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/good)
 
@@ -60,6 +63,8 @@ if(TARGET cybparser AND NOT WIN32)
       "parser-listing-two-machines|0|listing|diagrams/two-machines.graphml|good/parser-listing-two-machines.txt"
       "parser-listing-two-regions|0|listing|diagrams/two-regions.graphml|good/parser-listing-two-regions.txt"
       "parser-listing-format|0|listing|-g|diagrams/diff-light.graphml|-f|cyberiada|good/parser-listing-diff-light.txt"
+      "parser-listing-arch|0|listing|diagrams/arch/F-ARCH-LINKS.graphml|good/parser-listing-arch.txt"
+      "parser-diff-arch|1|diff|-g|diagrams/arch/F-ARCH-LINKS.graphml|-o|diagrams/arch-links-edited.graphml|good/parser-diff-arch.txt"
       "parser-listing-empty|0|listing|diagrams/empty.graphml|diagrams/empty.graphml"
       "parser-listing-not-read|0|listing|diagrams/bad.graphml|diagrams/bad.graphml"
       "parser-listing-missing|2|listing|diagrams/missing.graphml|")

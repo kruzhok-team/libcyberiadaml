@@ -56,6 +56,31 @@ static int cyberiada_destroy_meta_string(CyberiadaMetaStringList* sl)
 	return CYBERIADA_NO_ERROR;
 }
 
+CyberiadaMetaStringList* cyberiada_copy_meta_string_list(const CyberiadaMetaStringList* src)
+{
+	CyberiadaMetaStringList *first = NULL, **last = &first;
+	for (; src; src = src->next) {
+		*last = cyberiada_new_meta_string(src->name, src->value);
+		if (!*last) {
+			cyberiada_destroy_meta_string_list(first);
+			return NULL;
+		}
+		last = &((*last)->next);
+	}
+	return first;
+}
+
+int cyberiada_destroy_meta_string_list(CyberiadaMetaStringList* list)
+{
+	CyberiadaMetaStringList* next;
+	while (list) {
+		next = list->next;
+		cyberiada_destroy_meta_string(list);
+		list = next;
+	}
+	return CYBERIADA_NO_ERROR;
+}
+
 CyberiadaMetainformation* cyberiada_new_meta(void)
 {
 	CyberiadaMetainformation* meta = (CyberiadaMetainformation*)malloc(sizeof(CyberiadaMetainformation));
@@ -104,15 +129,9 @@ CyberiadaMetainformation* cyberiada_copy_meta(CyberiadaMetainformation* src)
 
 int cyberiada_destroy_meta(CyberiadaMetainformation* meta)
 {
-	CyberiadaMetaStringList *sl, *next;
 	if (meta) {
 		if (meta->standard_version) free(meta->standard_version);
-		sl = meta->strings;
-		while (sl) {
-			next = sl->next;
-			cyberiada_destroy_meta_string(sl);
-			sl = next;
-		}
+		cyberiada_destroy_meta_string_list(meta->strings);
 		free(meta);
 	}
 	return CYBERIADA_NO_ERROR;
@@ -166,8 +185,11 @@ int cyberiada_encode_meta(CyberiadaMetainformation* meta, char** meta_body, size
 		return CYBERIADA_BAD_PARAMETER;
 	}
 	
-	/* calculate buffer length */
-	buffer_len = 1 + strlen(CYBERIADA_META_STANDARD_VERSION) + strlen(meta->standard_version) + 4;
+	/* calculate buffer length; an architecture has no standard version */
+	buffer_len = 1;
+	if (meta->standard_version) {
+		buffer_len += strlen(CYBERIADA_META_STANDARD_VERSION) + strlen(meta->standard_version) + 4;
+	}
 	if (meta->transition_order_flag) {
 		buffer_len += (strlen(CYBERIADA_META_TRANSITION_ORDER) +
 			   (meta->transition_order_flag == 1 ?
@@ -194,11 +216,13 @@ int cyberiada_encode_meta(CyberiadaMetainformation* meta, char** meta_body, size
 			return CYBERIADA_MEMORY_ERROR;
 		}
 		*meta_body = buffer;
-		written = snprintf(buffer, buffer_len, "%s/ %s\n\n",
-						   CYBERIADA_META_STANDARD_VERSION,
-						   meta->standard_version);
-		buffer_len -= (size_t)written;
-		buffer += written;
+		if (meta->standard_version) {
+			written = snprintf(buffer, buffer_len, "%s/ %s\n\n",
+							   CYBERIADA_META_STANDARD_VERSION,
+							   meta->standard_version);
+			buffer_len -= (size_t)written;
+			buffer += written;
+		}
 		sl = meta->strings;
 		while (sl) {
 			if (sl->name && sl->value) {

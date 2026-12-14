@@ -1053,6 +1053,12 @@ int cyberiada_check_sm_isomorphism(CyberiadaSM* sm1, CyberiadaSM* sm2,
 
 	memset(result, 0, sizeof(CyberiadaIsomorphismResult));
 
+	if ((sm1->nodes && sm1->nodes->type == cybNodeArchitecture) ||
+		(sm2->nodes && sm2->nodes->type == cybNodeArchitecture)) {
+		/* an architecture has no initial pseudostate to start from: the diff compares it */
+		return CYBERIADA_NOT_IMPLEMENTED;
+	}
+
 	/* check if thw both statemachines have initial nodes on the top level */
 	res = cyberiada_get_initial_pseudostate(sm1, &sm1_initial_ps, &sm1_initial_edge, require_initial);
 	if (res != CYBERIADA_NO_ERROR) {

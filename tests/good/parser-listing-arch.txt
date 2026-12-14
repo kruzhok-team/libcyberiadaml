@@ -1,0 +1,32 @@
+architecture Links
+  level Scenario: scenario
+    time: 10 ms
+    element uno: arduino-uno-r3
+      run: main.graphml
+      port D2
+      port GND
+      port USB
+  element robot: pc
+    name: Robot computer
+    colour: red
+    architecture: robot.graphml
+    port USB
+  element ok: button
+    port 1
+    port 2
+  junction j1
+  comment cNote
+    text: The log goes to the robot computer.
+  connection ok.1 -> j1
+  connection j1 -> uno.D2
+  connection ok.2 -> uno.GND
+  connection uno.USB -> robot.USB [CSV]
+  link cNote -> robot
+  link cNote -> uno.USB
+  link cNote -> j1
+  link cNote -> connection uno.USB -> robot.USB
+  link cNote -> Scenario
+meta
+  name: Links
+  platform: ArduinoUno
+  geometry: full

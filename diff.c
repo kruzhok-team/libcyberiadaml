@@ -31,7 +31,8 @@
 
 /* the evidence that two nodes of the same id are one node: the strong signs
    alone pair them, the weak ones need a second sign */
-#define DIFF_EVIDENCE_STRONG   2     /* an equal non-empty title, action list or comment text */
+#define DIFF_EVIDENCE_STRONG   2     /* an equal non-empty title, action list, comment text or
+										record list */
 #define DIFF_EVIDENCE_WEAK     1     /* the paired parents, the same place, the only node of its
 										type, a paired neighbour by the same trigger */
 #define DIFF_EVIDENCE_TO_PAIR  2
@@ -41,7 +42,7 @@
 
 /* the edge rules, applied in this order (docs/API.md, the revision diff) */
 #define DIFF_EDGE_RULE_ID      0     /* the same id with the ends paired */
-#define DIFF_EDGE_RULE_TRIGGER 1     /* the paired ends and the same trigger */
+#define DIFF_EDGE_RULE_TRIGGER 1     /* the paired ends and the same trigger (connection records) */
 #define DIFF_EDGE_RULE_ENDS    2     /* the paired ends */
 #define DIFF_EDGE_RULES        3
 
@@ -118,6 +119,19 @@ static int diff_actions_equal(const CyberiadaAction* a1, const CyberiadaAction* 
 		a2 = a2->next;
 	}
 	return a1 == NULL && a2 == NULL;
+}
+
+/* the records of an architecture element, level or connection */
+static int diff_records_equal(const CyberiadaMetaStringList* r1, const CyberiadaMetaStringList* r2)
+{
+	while (r1 && r2) {
+		if (!diff_string_equal(r1->name, r2->name) || !diff_string_equal(r1->value, r2->value)) {
+			return 0;
+		}
+		r1 = r1->next;
+		r2 = r2->next;
+	}
+	return r1 == NULL && r2 == NULL;
 }
 
 static const char* diff_comment_body(const CyberiadaNode* node)
@@ -403,6 +417,9 @@ static int diff_node_evidence(const DiffContext* ctx, const CyberiadaNode* n1, c
 		diff_string_equal(diff_comment_body(n1), diff_comment_body(n2))) {
 		evidence += DIFF_EVIDENCE_STRONG;
 	}
+	if (n1->records && diff_records_equal(n1->records, n2->records)) {
+		evidence += DIFF_EVIDENCE_STRONG;
+	}
 	if (diff_parents_paired(ctx, n1, n2)) {
 		evidence += DIFF_EVIDENCE_WEAK;
 		if (ctx->same_format && diff_same_place(n1, n2)) {
@@ -475,7 +492,8 @@ static int diff_edge_rule(const DiffContext* ctx, const CyberiadaEdge* e1, const
 {
 	int source = diff_source_paired(ctx, e1, e2);
 	int target = diff_target_paired(ctx, e1, e2);
-	int trigger = diff_string_equal(diff_edge_trigger(e1), diff_edge_trigger(e2));
+	int trigger = (diff_string_equal(diff_edge_trigger(e1), diff_edge_trigger(e2)) &&
+				   diff_records_equal(e1->records, e2->records));
 	switch (rule) {
 	case DIFF_EDGE_RULE_ID:
 		return (diff_string_equal(e1->id, e2->id) &&
@@ -554,6 +572,9 @@ static unsigned int diff_node_flags(const DiffContext* ctx, CyberiadaNode* n1, C
 	if (!diff_string_equal(n1->color, n2->color)) {
 		flags |= CYBERIADA_DIFF_FLAG_COLOR;
 	}
+	if (!diff_records_equal(n1->records, n2->records)) {
+		flags |= CYBERIADA_DIFF_FLAG_RECORDS;
+	}
 	if (ctx->flags & CYBERIADA_DIFF_OPTION_GEOMETRY) {
 		if (!diff_rect_equal(n1->geometry_rect, n2->geometry_rect, ctx->tolerance) ||
 			!diff_point_equal(n1->geometry_point, n2->geometry_point, ctx->tolerance)) {
@@ -602,6 +623,9 @@ static unsigned int diff_edge_flags(const DiffContext* ctx, const CyberiadaEdge*
 	}
 	if (!diff_subject_equal(e1->comment_subject, e2->comment_subject)) {
 		flags |= CYBERIADA_DIFF_FLAG_SUBJECT;
+	}
+	if (!diff_records_equal(e1->records, e2->records)) {
+		flags |= CYBERIADA_DIFF_FLAG_RECORDS;
 	}
 	if ((ctx->flags & CYBERIADA_DIFF_OPTION_GEOMETRY) &&
 		(!diff_point_equal(e1->geometry_label_point, e2->geometry_label_point, ctx->tolerance) ||

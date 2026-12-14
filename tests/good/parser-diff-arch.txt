@@ -1,0 +1,3 @@
+sm G G elements
+ node robot robot records
+ edge d1 d1 records

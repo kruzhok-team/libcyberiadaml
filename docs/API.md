@@ -101,7 +101,7 @@ escapes, translated to POSIX ERE (`.` matches one UTF-8 character).
 
 ### Architecture documents (EXT-ARCH)
 
-Specified, not implemented yet. A document whose `gFormat` is
+A document whose `gFormat` is
 `Cyberiada-GraphML-Architecture-1.0` (`CYBERIADA_ARCH_FORMAT`) describes a
 target system: the dialect of compat-tests `docs/ARCH-extension.md`, the
 EXT-ARCH profile of the testing spec (2.10). It is read only when the caller
@@ -145,8 +145,13 @@ With `CYBERIADA_FLAG_STRICT` the read and the write check the rules ARCH-1..8
 violation; without it a draft is read and written as it is, and
 `cyberiada_check_arch_document` lists the violations. A document the
 structures cannot hold — an unknown `dVertex` value, an edge to a missing node,
-an unknown key — is a `CYBERIADA_FORMAT_ERROR` in both modes. The rules that
-need the element library and the platform (ARCH-9..15) are not the library's.
+an unknown key — is a `CYBERIADA_FORMAT_ERROR` in both modes. A draft keeps
+what its nodes can hold for the check and the writer: `dFormalName`,
+`dCollapsed`, `dSubmachineState` and a pseudostate vertex (5-1); it moves an
+edge of a nested graph to the root; `dStateMachine`, `dRegion` and a key of a
+nested graph are refused. The SHOULD rows (3.2-3, 3.3-2, 5.1-3, 11-2) are not
+reported, and `CYBERIADA_FLAG_SKIP_META` does not apply. The rules that need
+the element library and the platform (ARCH-9..15) are not the library's.
 
 ### File formats (`CyberiadaXMLFormat`)
 
@@ -209,7 +214,7 @@ Non-geometry:
   and the EXT-FA rules of a `type/ fa` document; without it the Arena and Lapki
   dialect deviations are repaired on import (see `ARCHITECTURE.md`) and an
   improper automaton is accepted. On an architecture: the EXT-ARCH rules.
-* `CYBERIADA_FLAG_ARCHITECTURE` (`0x1000000`, specified) — read an architecture
+* `CYBERIADA_FLAG_ARCHITECTURE` (`0x1000000`) — read an architecture
   document too (import only).
 
 ## Error codes
@@ -227,7 +232,7 @@ Non-geometry:
 | `CYBERIADA_NOT_IMPLEMENTED` | -8 | unsupported feature |
 | `CYBERIADA_MEMORY_ERROR` | -9 | allocation failure or string too long |
 | `CYBERIADA_FA_ERROR` | -10 | a finite automaton document (`type/ fa`) breaks the EXT-FA rules |
-| `CYBERIADA_ARCH_ERROR` | -11 | an architecture document breaks the EXT-ARCH rules (specified) |
+| `CYBERIADA_ARCH_ERROR` | -11 | an architecture document breaks the EXT-ARCH rules |
 
 ## Functions
 
@@ -252,7 +257,7 @@ int  cyberiada_init_arch_document(CyberiadaDocument* doc, const char* root_id);
 int  cyberiada_document_is_architecture(const CyberiadaDocument* doc);
 ```
 
-Specified. An architecture document: the format, the empty metainformation and
+An architecture document: the format, the empty metainformation and
 the root node with the id of the root graph (`NULL`: `G`); `cleanup`, `destroy`
 and `copy` are those above.
 
@@ -326,7 +331,7 @@ int cyberiada_set_record(CyberiadaMetaStringList** records, const char* name,
 int cyberiada_remove_record(CyberiadaMetaStringList** records, const char* name);
 ```
 
-Specified. The record of an element, a level or a connection: the value or
+The record of an element, a level or a connection: the value or
 `NULL`; `set` replaces the value in place or appends the record, so the order
 holds; `remove` returns `CYBERIADA_NOT_FOUND` for a missing name.
 
@@ -377,7 +382,7 @@ int cyberiada_check_arch_document(const CyberiadaDocument* doc,
 int cyberiada_destroy_arch_findings(CyberiadaArchFinding* findings);
 ```
 
-Specified. Every EXT-ARCH violation of an architecture, whatever the flags it
+Every EXT-ARCH violation of an architecture, whatever the flags it
 was read with, as the FA check: `CYBERIADA_NO_ERROR` with `*findings == NULL`
 for a compliant architecture or another document, `CYBERIADA_ARCH_ERROR` with
 the list otherwise; the caller frees the list.
@@ -485,7 +490,7 @@ none (`CYBERIADA_DIFF_GEOMETRY_TOLERANCE`).
 | `SUBJECT` | a comment link changed its subject (the type or the fragment) |
 | `META` | the document metainformation differs |
 | `ELEMENTS` | a SM: some of its nodes or edges differ |
-| `RECORDS` | an element, a level or a connection of an architecture changed its records (`0x100000`, specified) |
+| `RECORDS` | an element, a level or a connection of an architecture changed its records (`0x100000`) |
 
 The pairing:
 

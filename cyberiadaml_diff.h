@@ -53,6 +53,7 @@ extern "C" {
 #define CYBERIADA_DIFF_FLAG_SUBJECT                       0x20000  /* the comment subject type or fragment */
 #define CYBERIADA_DIFF_FLAG_META                          0x40000  /* the document metainformation */
 #define CYBERIADA_DIFF_FLAG_ELEMENTS                      0x80000  /* a SM: some of its nodes or edges differ */
+#define CYBERIADA_DIFF_FLAG_RECORDS                       0x100000 /* the records of an architecture element, level or connection */
 
 #define CYBERIADA_DIFF_OPTION_GEOMETRY                    0x1      /* compare the geometry and the collapsed flag */
 #define CYBERIADA_DIFF_OPTION_IGNORE_COMMENTS             0x2      /* leave the comments and their links out */
