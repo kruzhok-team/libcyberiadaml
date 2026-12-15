@@ -139,6 +139,8 @@ The document reuses the state machine structures:
 * The children of the root and of a level keep their document order; the
   order of the levels is their order.
 * `meta_info->standard_version` is `NULL`: the version is in `format`.
+* `level` and `time` in `meta_info->strings` are the level of the whole diagram; `platform`
+  is required when an element has a `run` record.
 
 With `CYBERIADA_FLAG_STRICT` the read and the write check the rules ARCH-1..8
 (the `CGML-ARCH-*` rows) and return `CYBERIADA_ARCH_ERROR` at the first
@@ -151,7 +153,7 @@ what its nodes can hold for the check and the writer: `dFormalName`,
 edge of a nested graph to the root; `dStateMachine`, `dRegion` and a key of a
 nested graph are refused. The SHOULD rows (3.2-3, 3.3-2, 5.1-3, 11-2) are not
 reported, and `CYBERIADA_FLAG_SKIP_META` does not apply. The rules that need
-the element library and the platform (ARCH-9..15) are not the library's.
+the element library, the platform or another document (ARCH-9..16) are not the library's.
 
 ### File formats (`CyberiadaXMLFormat`)
 

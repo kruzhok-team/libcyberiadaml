@@ -61,6 +61,8 @@ static const char* arch_not_element_records[] = {
 #define ARCH_REQ_RUN           "CGML-ARCH-8-1"
 #define ARCH_REQ_LEVELS        "CGML-ARCH-9-1"
 #define ARCH_REQ_TIME          "CGML-ARCH-9-2"
+#define ARCH_REQ_MARK          "CGML-ARCH-9-4"
+#define ARCH_REQ_REFERENCE     "CGML-ARCH-10-1"
 #define ARCH_REQ_SUBJECTS      "CGML-ARCH-11-1"
 #define ARCH_RULE_FORMAT       "ARCH-1"
 #define ARCH_RULE_ROOT         "ARCH-2"
@@ -537,6 +539,12 @@ static int arch_check_element_records(ArchCheck* c, const CyberiadaNode* element
 			if (s == end) {
 				empty_run = 1;
 			}
+		} else if (res == CYBERIADA_NO_ERROR && strcmp(r->name, CYBERIADA_ARCH_RECORD_ARCHITECTURE) == 0) {
+			arch_strip(r->value, &s, &end);
+			if (s == end) {
+				res = arch_report(c, ARCH_REQ_REFERENCE, ARCH_RULE_RECORDS, element->id,
+								  "element %s: architecture/ is empty", element->id);
+			}
 		}
 	}
 	if (res == CYBERIADA_NO_ERROR && (runs > 1 || empty_run)) {
@@ -687,11 +695,51 @@ static size_t arch_count_meta(const CyberiadaNode* nodes)
 	return n;
 }
 
+/* an element of the architecture runs a program */
+static int arch_has_run(const CyberiadaNode* nodes)
+{
+	for (; nodes; nodes = nodes->next) {
+		if (nodes->type == cybNodeElement && cyberiada_record_value(nodes->records, CYBERIADA_ARCH_RECORD_RUN)) {
+			return 1;
+		}
+		if (arch_has_run(nodes->children)) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/* the level of the whole diagram in the metainformation */
+static int arch_check_mark(ArchCheck* c, const CyberiadaDocument* doc, const CyberiadaSM* sm)
+{
+	const char* kind = cyberiada_record_value(doc->meta_info->strings, CYBERIADA_ARCH_RECORD_LEVEL);
+	const char* time = cyberiada_record_value(doc->meta_info->strings, CYBERIADA_ARCH_RECORD_TIME);
+	const CyberiadaNode* n;
+	const char *s, *end;
+	int res = CYBERIADA_NO_ERROR;
+
+	if (time && !arch_time_ok(time)) {
+		res = arch_report(c, ARCH_REQ_MARK, ARCH_RULE_RECORDS, NULL, "CGML_META: time/ %s is not a time", time);
+	}
+	if (!kind || res != CYBERIADA_NO_ERROR) {
+		return res;
+	}
+	arch_strip(kind, &s, &end);
+	if (s == end) {
+		res = arch_report(c, ARCH_REQ_MARK, ARCH_RULE_LEVELS, NULL, "CGML_META: level/ is empty");
+	}
+	for (n = sm->nodes->children; n && res == CYBERIADA_NO_ERROR; n = n->next) {
+		if (n->type == cybNodeLevel) {
+			return arch_report(c, ARCH_REQ_MARK, ARCH_RULE_LEVELS, n->id,
+							   "level/ in CGML_META beside the level %s", n->id);
+		}
+	}
+	return res;
+}
+
 static int arch_check_meta(ArchCheck* c, const CyberiadaDocument* doc, const CyberiadaSM* sm)
 {
-	static const char* required[] = { CYBERIADA_META_NAME, CYBERIADA_META_PLATFORM };
 	const CyberiadaEdge* e;
-	size_t i;
 	int res = CYBERIADA_NO_ERROR;
 
 	if (!doc->meta_info) {
@@ -700,10 +748,15 @@ static int arch_check_meta(ArchCheck* c, const CyberiadaDocument* doc, const Cyb
 	if (arch_count_meta(sm->nodes->children) > 1) {
 		res = arch_report(c, ARCH_REQ_META, ARCH_RULE_META, NULL, "a second CGML_META");
 	}
-	for (i = 0; i < sizeof(required) / sizeof(*required) && res == CYBERIADA_NO_ERROR; i++) {
-		if (!cyberiada_record_value(doc->meta_info->strings, required[i])) {
-			res = arch_report(c, ARCH_REQ_META, ARCH_RULE_META, NULL, "CGML_META has no %s/", required[i]);
-		}
+	if (res == CYBERIADA_NO_ERROR && !cyberiada_record_value(doc->meta_info->strings, CYBERIADA_META_NAME)) {
+		res = arch_report(c, ARCH_REQ_META, ARCH_RULE_META, NULL, "CGML_META has no %s/", CYBERIADA_META_NAME);
+	}
+	if (res == CYBERIADA_NO_ERROR && !cyberiada_record_value(doc->meta_info->strings, CYBERIADA_META_PLATFORM) &&
+		arch_has_run(sm->nodes->children)) {
+		res = arch_report(c, ARCH_REQ_META, ARCH_RULE_META, NULL, "CGML_META has no %s/", CYBERIADA_META_PLATFORM);
+	}
+	if (res == CYBERIADA_NO_ERROR) {
+		res = arch_check_mark(c, doc, sm);
 	}
 	for (e = sm->edges; e && res == CYBERIADA_NO_ERROR; e = e->next) {
 		if (e->type == cybEdgeComment &&

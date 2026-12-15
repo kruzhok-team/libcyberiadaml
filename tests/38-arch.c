@@ -37,6 +37,7 @@
 
 static const char* positives[] = {
 	"F-ARCH-MIN", "F-ARCH-LEVELS", "F-ARCH-LINKS", "F-ARCH-VOLTMETER", "F-ARCH-HSMBOX",
+	"F-ARCH-SYSTEMS", "F-ARCH-INSTRUMENT",
 	/* the SHOULD rows are no violations */
 	"X-ARCH-3.3-2-standard-version", "X-ARCH-11-2-component"
 };
@@ -50,7 +51,8 @@ static const char* negatives[] = {
 	"X-ARCH-5-1-choice", "X-ARCH-5.1-1-junction-in-element", "X-ARCH-5.1-1-port-in-root",
 	"X-ARCH-5.1-1-port-no-name", "X-ARCH-5.1-2-duplicate-port", "X-ARCH-5.2-1-rect",
 	"X-ARCH-6-1-to-element", "X-ARCH-6-1-to-level", "X-ARCH-6-2-trigger", "X-ARCH-6-2-two-records",
-	"X-ARCH-8-1-empty", "X-ARCH-9-1-nested-level", "X-ARCH-9-2-time"
+	"X-ARCH-8-1-empty", "X-ARCH-9-1-nested-level", "X-ARCH-9-2-time",
+	"X-ARCH-9-4-mark-and-level", "X-ARCH-9-4-time", "X-ARCH-10-1-empty"
 };
 
 /* the keys the structures cannot hold: refused in both modes */

@@ -9,7 +9,9 @@ Added:
   with `CYBERIADA_FLAG_ARCHITECTURE`: the element, port, junction and level nodes,
   the connections, the records and their helpers, the strict rules ARCH-1..8 and
   `cyberiada_check_arch_document`, the writer, the diff flag `RECORDS`; cybparser
-  reads and lists them.
+  reads and lists them. The rules are those of ARCH-extension 0.2: a platform only
+  beside a `run/`, the level of a whole diagram in `CGML_META`, a non-empty
+  `architecture/`.
 
 Fixed:
 - Windows: a document with a non-ASCII file name is read with the format
