@@ -1,17 +1,12 @@
 # libcyberiadaml project changelog
 
-## Version 1.2.1 (unreleased)
+## Version 1.2.1
 
 Added:
 - cybparser: `listing` prints a diagram an element per line without the geometry, the
   textconv driver of `git diff` (the listing of `hsm-git textconv`).
 - the architecture documents (`Cyberiada-GraphML-Architecture-1.0`, EXT-ARCH), read
-  with `CYBERIADA_FLAG_ARCHITECTURE`: the element, port, junction and level nodes,
-  the connections, the records and their helpers, the strict rules ARCH-1..8 and
-  `cyberiada_check_arch_document`, the writer, the diff flag `RECORDS`; cybparser
-  reads and lists them. The rules are those of ARCH-extension 0.2: a platform only
-  beside a `run/`, the level of a whole diagram in `CGML_META`, a non-empty
-  `architecture/`.
+  the ARCH-extension with the `CYBERIADA_FLAG_ARCHITECTURE` flag.
 
 Fixed:
 - Windows: a document with a non-ASCII file name is read with the format
