@@ -301,6 +301,14 @@ typedef struct _CyberiadaArchFinding {
 	struct _CyberiadaArchFinding* next;
 } CyberiadaArchFinding;
 
+/* A broken constraint of the PRIMS standard (PNST 984), the document being valid */
+typedef struct _CyberiadaSMFinding {
+	char*                       clause;        /* the clause of PNST 984, "7.10.5" */
+	char*                       element_id;    /* the node or edge */
+	char*                       message;
+	struct _CyberiadaSMFinding* next;
+} CyberiadaSMFinding;
+
 /* An EXT-FA violation of a finite automaton document */
 typedef struct _CyberiadaFAFinding {
 	char*                       requirement;   /* the testing spec row, "CGML-FA-3.4-1" */
@@ -462,6 +470,7 @@ typedef enum {
 #define CYBERIADA_MEMORY_ERROR            -9
 #define CYBERIADA_FA_ERROR                -10 /* a type/ fa document breaks the EXT-FA rules */
 #define CYBERIADA_ARCH_ERROR              -11 /* an architecture document breaks the EXT-ARCH rules */
+#define CYBERIADA_CONSTRAINT_ERROR        -12 /* a document breaks the PNST 984 constraints (the check only) */
 
 /* -----------------------------------------------------------------------------
  * The Cyberiada GraphML library functions
@@ -582,6 +591,13 @@ typedef enum {
 	
     /* Free metainformation struct */
 	int cyberiada_destroy_meta(CyberiadaMetainformation* meta);
+
+	/* List the broken constraints of the PRIMS standard (PNST 984) a reader does not refuse;
+	   CYBERIADA_CONSTRAINT_ERROR with the list, CYBERIADA_NO_ERROR and NULL without them */
+	int cyberiada_check_sm_document(const CyberiadaDocument* doc, CyberiadaSMFinding** findings);
+
+	/* Free the list of the broken constraints */
+	int cyberiada_destroy_sm_findings(CyberiadaSMFinding* findings);
 
 	/* Check the document is a finite automaton diagram (the metainformation parameter type/ fa) */
 	int cyberiada_document_is_fa(const CyberiadaDocument* doc);

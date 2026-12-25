@@ -30,6 +30,11 @@ Run `make install` to install the library.
 
 Use CMake parameters to change the build type / installation prefix / etc.
 
+## Checking a diagram
+
+`cybparser check <graph>` prints the broken constraints of the ПНСТ 984 standard, a line each,
+and exits with 1 when there are any.
+
 ## Diagrams in git diff
 
 `cybparser listing <graph>` prints a diagram an element per line, without the geometry

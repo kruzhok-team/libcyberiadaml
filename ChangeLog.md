@@ -2,6 +2,10 @@
 
 ## Version 1.3.0
 
+Added:
+- the check of the PNST 984 constraints `cyberiada_check_sm_document` and the command
+  `cybparser check`.
+
 Fixed:
 - the strict mode refuses the equal names and formal names of the siblings, the equal
   formal names of the state machines, an identifier longer than 256 characters, the

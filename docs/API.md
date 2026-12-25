@@ -237,6 +237,7 @@ Non-geometry:
 | `CYBERIADA_MEMORY_ERROR` | -9 | allocation failure or string too long |
 | `CYBERIADA_FA_ERROR` | -10 | a finite automaton document (`type/ fa`) breaks the EXT-FA rules |
 | `CYBERIADA_ARCH_ERROR` | -11 | an architecture document breaks the EXT-ARCH rules |
+| `CYBERIADA_CONSTRAINT_ERROR` | -12 | a document breaks the ПНСТ 984 constraints; returned by the check only |
 
 ## Functions
 
@@ -338,6 +339,39 @@ int cyberiada_remove_record(CyberiadaMetaStringList** records, const char* name)
 The record of an element, a level or a connection: the value or
 `NULL`; `set` replaces the value in place or appends the record, so the order
 holds; `remove` returns `CYBERIADA_NOT_FOUND` for a missing name.
+
+### Constraint check
+
+```c
+typedef struct _CyberiadaSMFinding {
+    char*                       clause;      /* the clause of ПНСТ 984, "7.10.5" */
+    char*                       element_id;  /* the node/edge */
+    char*                       message;     /* "the pseudostate init has more than one ..." */
+    struct _CyberiadaSMFinding* next;
+} CyberiadaSMFinding;
+
+int cyberiada_check_sm_document(const CyberiadaDocument* doc,
+                                CyberiadaSMFinding** findings);
+int cyberiada_destroy_sm_findings(CyberiadaSMFinding* findings);
+```
+
+A valid ПНСТ 1044 document may break the semantic constraints of ПНСТ 984: an
+unfinished diagram does. The strict mode does not refuse it, the check lists the
+problems and prints nothing. It returns `CYBERIADA_NO_ERROR` with
+`*findings == NULL` without them or for an architecture,
+`CYBERIADA_CONSTRAINT_ERROR` with the list otherwise; the caller frees the list.
+
+| Clause | Constraint |
+|---|---|
+| 7.3.5 | a final state has no outgoing transitions |
+| 7.6.5 | a transition from a pseudostate has no event, from an initial one no guard either |
+| 7.6.6.4 | the completion transitions of a state exclude each other; the guards are not evaluated, an absent or a repeated guard is reported |
+| 7.9.5 | the sibling states have different names (an error of the strict mode) |
+| 7.10.5 | an initial pseudostate and a history have one outgoing transition at most |
+| 7.10.6 | a region has one initial pseudostate, a state one history of a type |
+
+The reader refuses a second initial pseudostate and a second transition from it in
+any mode, so these two are found only in a document built by a program.
 
 ### Finite automaton check
 

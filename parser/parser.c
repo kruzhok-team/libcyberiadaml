@@ -36,6 +36,7 @@
 #define CMD_ISOMORPH                3
 #define CMD_DIFF                    4
 #define CMD_LISTING                 5
+#define CMD_CHECK                   6
 
 #define CMD_PARAM_INDEX_FROM_TYPE   0
 #define CMD_PARAM_INDEX_TO_TYPE     1
@@ -148,7 +149,9 @@ CyberiadaCommand commands[] = {
 	 CMD_PARAMETER_SKIP_META | CMD_PARAMETER_STRICT | CMD_PARAMETER_NO_COMMENTS | CMD_PARAMETER_GEOMETRY,
 	 "compare the revisions <graph> and <output-graph> of a document, print a line per changed element; exit 1 when they differ"},
 	{CMD_LISTING, "listing", CMD_PARAMETER_GRAPH, CMD_PARAMETER_GRAPH, CMD_PARAMETER_FROM_TYPE,
-	 "print the elements of the HSM diagram a line each, without the geometry: the textconv driver of git"}
+	 "print the elements of the HSM diagram a line each, without the geometry: the textconv driver of git"},
+	{CMD_CHECK,   "check", CMD_PARAMETER_GRAPH, CMD_PARAMETER_GRAPH, CMD_PARAMETER_FROM_TYPE | CMD_PARAMETER_STRICT,
+	 "print the broken constraints of the PRIMS standard a line each: the clause, the element, the message; exit 1 when found"}
 };
 
 size_t commands_count = sizeof(commands) / sizeof(CyberiadaCommand);
@@ -286,6 +289,18 @@ static void print_document_diff(const CyberiadaDocumentDiff* diff)
 	}
 }
 
+static int print_findings(const CyberiadaDocument* doc)
+{
+	CyberiadaSMFinding *findings = NULL, *f;
+	int res = cyberiada_check_sm_document(doc, &findings);
+
+	for (f = findings; f; f = f->next) {
+		printf("%s %s %s\n", f->clause, f->element_id, f->message);
+	}
+	cyberiada_destroy_sm_findings(findings);
+	return res;
+}
+
 #ifdef _WIN32
 /* The arguments in UTF-8, the file names of the library: the narrow argv of Windows is in
    the ANSI code page. They live as long as the program; NULL keeps the narrow argv. */
@@ -403,6 +418,12 @@ int main(int argc, char** argv)
 
 	if (command == CMD_PRINT && !silent) {
 		cyberiada_print_sm_document(&doc);
+	} else if (command == CMD_CHECK) {
+		res = print_findings(&doc);
+		if (res == CYBERIADA_NO_ERROR || res == CYBERIADA_CONSTRAINT_ERROR) {
+			cyberiada_cleanup_sm_document(&doc);
+			return res == CYBERIADA_NO_ERROR ? 0 : 1;
+		}
 	} else if (command == CMD_CONVERT) {
 		if ((res = cyberiada_write_sm_document(&doc, dest_filename, dest_format, CYBERIADA_FLAG_NO)) != CYBERIADA_NO_ERROR) {
 			fprintf(stderr, "Error while writing %s file: %s (%d)\n",

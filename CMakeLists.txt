@@ -55,6 +55,7 @@ endif()
 add_library(cyberiadaml SHARED
 			cyb_actions.c
 			cyb_arch.c
+			cyb_constraints.c
 			cyb_error.h
 			cyb_regex.h
 			cyb_fa.c

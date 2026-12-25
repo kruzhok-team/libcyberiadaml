@@ -43,6 +43,9 @@ file(COPY ${TEST_FA_DIAGRAMS} DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/diagrams/f
 file(GLOB TEST_ARCH_DIAGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/diagrams/arch/*.graphml)
 file(COPY ${TEST_ARCH_DIAGRAMS} DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/diagrams/arch)
 
+file(GLOB TEST_CONSTRAINT_DIAGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/diagrams/constraints/*.graphml)
+file(COPY ${TEST_CONSTRAINT_DIAGRAMS} DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/diagrams/constraints)
+
 file(GLOB TEST_GOOD ${CMAKE_CURRENT_SOURCE_DIR}/good/*)
 file(COPY ${TEST_GOOD} DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/good)
 
@@ -65,6 +68,8 @@ if(TARGET cybparser AND NOT WIN32)
       "parser-listing-format|0|listing|-g|diagrams/diff-light.graphml|-f|cyberiada|good/parser-listing-diff-light.txt"
       "parser-listing-arch|0|listing|diagrams/arch/F-ARCH-LINKS.graphml|good/parser-listing-arch.txt"
       "parser-diff-arch|1|diff|-g|diagrams/arch/F-ARCH-LINKS.graphml|-o|diagrams/arch-links-edited.graphml|good/parser-diff-arch.txt"
+      "parser-check-clean|0|check|diagrams/completeness.graphml|"
+      "parser-check-choice|1|check|diagrams/constraints/C-7.6.5-choice-event.graphml|good/parser-check-choice.txt"
       "parser-listing-empty|0|listing|diagrams/empty.graphml|diagrams/empty.graphml"
       "parser-listing-not-read|0|listing|diagrams/bad.graphml|diagrams/bad.graphml"
       "parser-listing-missing|2|listing|diagrams/missing.graphml|")
