@@ -9,7 +9,9 @@ Added:
 Fixed:
 - the strict mode refuses the equal names and formal names of the siblings, the equal
   formal names of the state machines, an identifier longer than 256 characters, the
-  misplaced `key`, `data` and `edge` tags, a `rect` or a `point` without an attribute.
+  misplaced `key`, `data` and `edge` tags, a `rect` or a `point` without an attribute;
+- several `do/` activities of a state are joined into one, as `entry/` and `exit/`;
+- the revision diff pairs the regions of a state with several regions.
 
 ## Version 1.2.1
 

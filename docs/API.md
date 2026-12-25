@@ -541,6 +541,7 @@ The pairing:
    action list or comment text, or two of the weaker signs: the parents paired
    with each other, the same place, the only node of its type under the paired
    parents, a transition to an already paired neighbour by the same trigger;
+   a region has no name, its id under the paired states is enough;
    the other nodes are added or removed, no node is paired by its structure
    alone;
 3. the transitions by the id with their ends paired (one end is enough with the

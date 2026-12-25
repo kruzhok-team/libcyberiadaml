@@ -126,5 +126,16 @@ int main(void)
 	free(expected);
 	free(big);
 
+	/* two do activities are joined into one */
+	doc = cyberiada_new_sm_document();
+	TEST_ASSERT(cyberiada_read_sm_document(doc, "diagrams/two-do-blocks.graphml",
+										   cybxmlUnknown, CYBERIADA_FLAG_NO) == CYBERIADA_NO_ERROR);
+	node = cyberiada_graph_find_node_by_id(doc->state_machines->nodes, "n0");
+	TEST_ASSERT(node && node->actions && node->actions->type == cybActionDo);
+	TEST_ASSERT(strcmp(node->actions->behavior, "a()\nc()") == 0);
+	TEST_ASSERT(node->actions->next && node->actions->next->type == cybActionExit);
+	TEST_ASSERT(!node->actions->next->next);
+	TEST_ASSERT(cyberiada_destroy_sm_document(doc) == CYBERIADA_NO_ERROR);
+
 	return 0;
 }

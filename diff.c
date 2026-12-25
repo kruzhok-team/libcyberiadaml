@@ -421,7 +421,8 @@ static int diff_node_evidence(const DiffContext* ctx, const CyberiadaNode* n1, c
 		evidence += DIFF_EVIDENCE_STRONG;
 	}
 	if (diff_parents_paired(ctx, n1, n2)) {
-		evidence += DIFF_EVIDENCE_WEAK;
+		/* a region has no name: the id and the state are enough */
+		evidence += n1->type == cybNodeRegion ? DIFF_EVIDENCE_STRONG : DIFF_EVIDENCE_WEAK;
 		if (ctx->same_format && diff_same_place(n1, n2)) {
 			evidence += DIFF_EVIDENCE_WEAK;
 		}

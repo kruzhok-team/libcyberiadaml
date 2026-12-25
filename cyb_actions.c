@@ -690,7 +690,7 @@ extern int cyberiada_destroy_action(CyberiadaAction* action);
 
 int cyberiada_join_action_doubles(CyberiadaAction** action)
 {
-	CyberiadaAction *entry_action = NULL, *exit_action = NULL, *save_action;
+	CyberiadaAction *entry_action = NULL, *exit_action = NULL, *do_action = NULL, *save_action;
 	CyberiadaAction *a, *to_destroy, *prev = NULL;
 		
 	if (!action) {
@@ -704,13 +704,19 @@ int cyberiada_join_action_doubles(CyberiadaAction** action)
 	a = *action;
 	
 	while(a) {
-		if (a->type == cybActionEntry || a->type == cybActionExit) {
+		if (a->type != cybActionTransition) {
 			save_action = NULL;
 			if (a->type == cybActionEntry) {
 				if (!entry_action) {
 					entry_action = a;
 				} else {
 					save_action = entry_action;
+				}
+			} else if (a->type == cybActionDo) {
+				if (!do_action) {
+					do_action = a;
+				} else {
+					save_action = do_action;
 				}
 			} else {
 				if (!exit_action) {

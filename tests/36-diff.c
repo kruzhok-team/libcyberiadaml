@@ -165,6 +165,19 @@ int main(void)
 		TEST_ASSERT(cyberiada_destroy_sm_document(two) == CYBERIADA_NO_ERROR);
 	}
 
+	/* the regions of a state are the same by their ids */
+	{
+		CyberiadaDocument* first = read_doc("diagrams/two-regions.graphml");
+		CyberiadaDocument* second = read_doc("diagrams/two-regions.graphml");
+		TEST_ASSERT(cyberiada_diff_documents(first, second, NULL, &diff) == CYBERIADA_NO_ERROR);
+		TEST_ASSERT(diff.flags == 0 && diff.sms_size == 1);
+		TEST_ASSERT(node_flags(diff.sms, "p0:1", "p0:1") == 0);
+		TEST_ASSERT(node_flags(diff.sms, "p0:2", "p0:2") == 0);
+		TEST_ASSERT(cyberiada_cleanup_document_diff(&diff) == CYBERIADA_NO_ERROR);
+		TEST_ASSERT(cyberiada_destroy_sm_document(first) == CYBERIADA_NO_ERROR);
+		TEST_ASSERT(cyberiada_destroy_sm_document(second) == CYBERIADA_NO_ERROR);
+	}
+
 	/* the state machine form */
 	{
 		CyberiadaSMDiff smd;
