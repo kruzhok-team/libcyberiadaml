@@ -213,6 +213,8 @@ Non-geometry:
 * `CYBERIADA_FLAG_SIMPLIFY_IDS` — replace node/edge ids with simplified ones;
 * `CYBERIADA_FLAG_SKIP_META` — skip the metainformation node.
 * `CYBERIADA_FLAG_STRICT` — check the optional requirements of the standard
+  (among them the unique names and formal names of the siblings, the identifier
+  length, the order of the tags, the complete `rect` and `point` attributes)
   and the EXT-FA rules of a `type/ fa` document; without it the Arena and Lapki
   dialect deviations are repaired on import (see `ARCHITECTURE.md`) and an
   improper automaton is accepted. On an architecture: the EXT-ARCH rules.

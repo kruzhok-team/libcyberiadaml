@@ -1339,6 +1339,18 @@ static int cyberiada_check_id_chars(const char* id)
 	return CYBERIADA_NO_ERROR;
 }
 
+/* the identifier length limit (5.9) */
+#define CYBERIADA_ID_MAX_LEN                    256
+
+static int cyberiada_check_id_len(const char* id)
+{
+	if (id && strlen(id) > CYBERIADA_ID_MAX_LEN) {
+		ERROR("The identifier is longer than %d characters: %s\n", CYBERIADA_ID_MAX_LEN, id);
+		return CYBERIADA_FORMAT_ERROR;
+	}
+	return CYBERIADA_NO_ERROR;
+}
+
 /* the CSS/HTML named colors accepted beside the hex value (9.2) */
 static const char* cyberiada_color_names[] = {
 	"aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black",
@@ -1500,6 +1512,9 @@ static int cyberiada_check_node_ids_chars(CyberiadaNode* nodes)
 			ERROR("Bad character in the node identifier '%s'\n", n->id);
 			return CYBERIADA_FORMAT_ERROR;
 		}
+		if ((res = cyberiada_check_id_len(n->id)) != CYBERIADA_NO_ERROR) {
+			return res;
+		}
 		if (n->children &&
 			(res = cyberiada_check_node_ids_chars(n->children)) != CYBERIADA_NO_ERROR) {
 			return res;
@@ -1519,6 +1534,9 @@ static int cyberiada_check_sm_ids_chars(CyberiadaSM* sm)
 		if (cyberiada_check_id_chars(e->id) != CYBERIADA_NO_ERROR) {
 			ERROR("Bad character in the edge identifier '%s'\n", e->id);
 			return CYBERIADA_FORMAT_ERROR;
+		}
+		if ((res = cyberiada_check_id_len(e->id)) != CYBERIADA_NO_ERROR) {
+			return res;
 		}
 	}
 	return CYBERIADA_NO_ERROR;
@@ -2607,6 +2625,75 @@ static int cyberiada_decode_yed_xml(xmlNode* root, CyberiadaDocument* doc, Cyber
 	return CYBERIADA_NO_ERROR;
 }
 
+static int cyberiada_xml_tag_is(xmlNode* xml_node, const char* tag)
+{
+	return strcmp((const char*)xml_node->name, tag) == 0;
+}
+
+/* the rect and point attributes are mandatory, the size may be loose but not absent (7.2) */
+static int cyberiada_check_xml_geometry(xmlNode* xml_node, int rect)
+{
+	static const char* attributes[] = {
+		GRAPHML_GEOM_X_ATTRIBUTE, GRAPHML_GEOM_Y_ATTRIBUTE,
+		GRAPHML_GEOM_WIDTH_ATTRIBUTE, GRAPHML_GEOM_HEIGHT_ATTRIBUTE
+	};
+	static const size_t point_attributes = 2;
+	size_t i, count = rect ? sizeof(attributes) / sizeof(const char*) : point_attributes;
+	double value;
+	for (i = 0; i < count; i++) {
+		if (cyberiada_xml_read_coord(xml_node, attributes[i], &value) != CYBERIADA_NO_ERROR) {
+			ERROR("The tag %s has no %s attribute\n", (const char*)xml_node->name, attributes[i]);
+			return CYBERIADA_FORMAT_ERROR;
+		}
+	}
+	return CYBERIADA_NO_ERROR;
+}
+
+/* the order of the tags inside their parent the document model does not keep:
+   the keys precede the graphs (5.5), the data of a graph its nodes and edges (6.1),
+   the data of a node its regions (appendix A), the edges are out of the regions (6.5) */
+static int cyberiada_check_xml_order(xmlNode* parent)
+{
+	xmlNode* n;
+	int res, content = 0;
+	int in_graph = cyberiada_xml_tag_is(parent, GRAPHML_GRAPH_ELEMENT);
+	int in_node = cyberiada_xml_tag_is(parent, GRAPHML_NODE_ELEMENT);
+	int in_region = in_graph && parent->parent &&
+		cyberiada_xml_tag_is(parent->parent, GRAPHML_NODE_ELEMENT);
+
+	for (n = parent->children; n; n = n->next) {
+		if (n->type != XML_ELEMENT_NODE) {
+			continue;
+		}
+		if (cyberiada_xml_tag_is(n, GRAPHML_KEY_ELEMENT)) {
+			if (content) {
+				ERROR("The key declaration follows the graph\n");
+				return CYBERIADA_FORMAT_ERROR;
+			}
+		} else if (cyberiada_xml_tag_is(n, GRAPHML_DATA_ELEMENT)) {
+			if (content && (in_graph || in_node)) {
+				ERROR("The data key of the %s follows its content\n", (const char*)parent->name);
+				return CYBERIADA_FORMAT_ERROR;
+			}
+		} else if (cyberiada_xml_tag_is(n, GRAPHML_EDGE_ELEMENT) && in_region) {
+			ERROR("The edge is inside a region\n");
+			return CYBERIADA_FORMAT_ERROR;
+		} else if (cyberiada_xml_tag_is(n, GRAPHML_RECT_ELEMENT) ||
+				   cyberiada_xml_tag_is(n, GRAPHML_POINT_ELEMENT)) {
+			if ((res = cyberiada_check_xml_geometry(n, cyberiada_xml_tag_is(n, GRAPHML_RECT_ELEMENT))) !=
+				CYBERIADA_NO_ERROR) {
+				return res;
+			}
+		} else {
+			content = 1;
+		}
+		if ((res = cyberiada_check_xml_order(n)) != CYBERIADA_NO_ERROR) {
+			return res;
+		}
+	}
+	return CYBERIADA_NO_ERROR;
+}
+
 static int cyberiada_decode_cyberiada_xml(xmlNode* root, CyberiadaDocument* doc, CyberiadaParserContext* ctx)
 {
 	GraphProcessorState gps = gpsInit;
@@ -2618,6 +2705,10 @@ static int cyberiada_decode_cyberiada_xml(xmlNode* root, CyberiadaDocument* doc,
 
 	ctx->cyb_format = 1;
 	
+	if (ctx->strict && (res = cyberiada_check_xml_order(root)) != CYBERIADA_NO_ERROR) {
+		return res;
+	}
+
 	if ((res = cyberiada_build_graphs(root->children, doc, &stack, &gps,
 									  cyb_processor_state_table,
 									  cyb_processor_state_table_size,
@@ -3352,6 +3443,56 @@ static int cyberiada_check_strict_nodes(CyberiadaDocument* doc, const char* sm_i
 	return CYBERIADA_NO_ERROR;
 }
 
+/* the names of the sibling states are unique, each region being a name space of its
+   own (6.2); the formal names of the siblings are unique too (10.1) */
+static int cyberiada_check_sibling_names(CyberiadaNode* nodes)
+{
+	CyberiadaNode *n, *prev;
+	const int states = cybNodeSimpleState | cybNodeCompositeState | cybNodeSubmachineState;
+	const int comments = cybNodeComment | cybNodeFormalComment;
+	int res;
+
+	for (n = nodes; n; n = n->next) {
+		for (prev = nodes; prev != n; prev = prev->next) {
+			if ((n->type & states) && (prev->type & states) &&
+				n->title && *(n->title) && prev->title && strcmp(n->title, prev->title) == 0) {
+				ERROR("The sibling states %s and %s have the same name '%s'\n",
+					  prev->id, n->id, n->title);
+				return CYBERIADA_FORMAT_ERROR;
+			}
+			if (!(n->type & comments) && !(prev->type & comments) &&
+				n->formal_title && prev->formal_title &&
+				strcmp(n->formal_title, prev->formal_title) == 0) {
+				ERROR("The siblings %s and %s have the same formal name '%s'\n",
+					  prev->id, n->id, n->formal_title);
+				return CYBERIADA_FORMAT_ERROR;
+			}
+		}
+		if (n->children && (res = cyberiada_check_sibling_names(n->children)) != CYBERIADA_NO_ERROR) {
+			return res;
+		}
+	}
+	return CYBERIADA_NO_ERROR;
+}
+
+/* the formal names of the state machines are unique in the document (10.1) */
+static int cyberiada_check_sm_formal_names(CyberiadaDocument* doc)
+{
+	CyberiadaSM *sm, *prev;
+
+	for (sm = doc->state_machines; sm; sm = sm->next) {
+		for (prev = doc->state_machines; prev != sm; prev = prev->next) {
+			if (sm->nodes && sm->nodes->formal_title && prev->nodes && prev->nodes->formal_title &&
+				strcmp(sm->nodes->formal_title, prev->nodes->formal_title) == 0) {
+				ERROR("The state machines %s and %s have the same formal name '%s'\n",
+					  prev->nodes->id, sm->nodes->id, sm->nodes->formal_title);
+				return CYBERIADA_FORMAT_ERROR;
+			}
+		}
+	}
+	return CYBERIADA_NO_ERROR;
+}
+
 /* a submachine state subgraph holds nothing but entry/exit points (8.1.2) */
 static int cyberiada_check_submachine_nodes(CyberiadaNode* nodes)
 {
@@ -3489,6 +3630,10 @@ static int cyberiada_check_graphs(CyberiadaDocument* doc, int skip_geometry, int
 					ERROR("error: state machine %s has wrong nodes\n", sm->nodes->id);
 					break;
 				}
+				if ((res = cyberiada_check_sibling_names(sm->nodes->children)) != CYBERIADA_NO_ERROR) {
+					ERROR("error: state machine %s has wrong names\n", sm->nodes->id);
+					break;
+				}
 				if ((res = cyberiada_check_strict_edges(sm)) != CYBERIADA_NO_ERROR) {
 					ERROR("error: state machine %s has wrong edges\n", sm->nodes->id);
 					break;
@@ -3502,6 +3647,9 @@ static int cyberiada_check_graphs(CyberiadaDocument* doc, int skip_geometry, int
 	}
 	if (res == CYBERIADA_NO_ERROR && strict) {
 		res = cyberiada_check_document_node_ids(doc);
+	}
+	if (res == CYBERIADA_NO_ERROR && strict) {
+		res = cyberiada_check_sm_formal_names(doc);
 	}
 	/* the EXT-FA rules belong to the strict mode: a lenient reader takes an improper
 	   automaton as a draft (FA 5), cyberiada_check_fa_document lists its violations */

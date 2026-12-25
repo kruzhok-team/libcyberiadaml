@@ -1,5 +1,12 @@
 # libcyberiadaml project changelog
 
+## Version 1.3.0
+
+Fixed:
+- the strict mode refuses the equal names and formal names of the siblings, the equal
+  formal names of the state machines, an identifier longer than 256 characters, the
+  misplaced `key`, `data` and `edge` tags, a `rect` or a `point` without an attribute.
+
 ## Version 1.2.1
 
 Added:

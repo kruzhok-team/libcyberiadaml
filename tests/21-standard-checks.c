@@ -19,6 +19,7 @@
  * along with this program. If not, see https://www.gnu.org/licenses/
  * ----------------------------------------------------------------------------- */
 
+#include <stdlib.h>
 #include <string.h>
 #include <cyberiadaml.h>
 #include "testutils.h"
@@ -36,9 +37,38 @@ static int read_document(const char* path, int flags)
 	return res;
 }
 
+/* the first state of every region gets the name */
+static void rename_states(CyberiadaNode* nodes, const char* name)
+{
+	CyberiadaNode *n, *c;
+	for (n = nodes; n; n = n->next) {
+		if (n->type == cybNodeRegion) {
+			for (c = n->children; c && c->type != cybNodeSimpleState; c = c->next);
+			if (c) {
+				free(c->title);
+				cyberiada_copy_string(&(c->title), &(c->title_len), name);
+			}
+		}
+		rename_states(n->children, name);
+	}
+}
+
+static const char* strict_only[] = {
+	"diagrams/same-names.graphml",                /* 6.2-3 */
+	"diagrams/same-formal-names.graphml",         /* 10.1-3 */
+	"diagrams/same-machine-formal-names.graphml", /* 10.1-3 */
+	"diagrams/long-id.graphml",                   /* 5.9-3 */
+	"diagrams/graph-data-after-node.graphml",     /* 6.1-4 */
+	"diagrams/key-after-graph.graphml",           /* 5.5-1 */
+	"diagrams/edge-in-region.graphml",            /* 6.5-8 */
+	"diagrams/rect-no-width.graphml",             /* 7.2-2 */
+	"diagrams/node-data-after-region.graphml"     /* appendix A */
+};
+
 int main(void)
 {
 	CyberiadaDocument* doc;
+	size_t i;
 
 	/* the requirements checked in any mode */
 	TEST_ASSERT(read_document("diagrams/no-meta.graphml", CYBERIADA_FLAG_NO) ==
@@ -232,6 +262,23 @@ int main(void)
 											CYBERIADA_FLAG_NO) == CYBERIADA_NO_ERROR);
 	TEST_ASSERT(cyberiada_destroy_sm_document(doc) == CYBERIADA_NO_ERROR);
 	TEST_ASSERT(read_document("21-regions.graphml", CYBERIADA_FLAG_STRICT) == CYBERIADA_NO_ERROR);
+
+	/* the names and the places of the elements: refused by the strict mode only */
+	for (i = 0; i < sizeof(strict_only) / sizeof(const char*); i++) {
+		TEST_ASSERT(read_document(strict_only[i], CYBERIADA_FLAG_NO) == CYBERIADA_NO_ERROR);
+		TEST_ASSERT(read_document(strict_only[i], CYBERIADA_FLAG_STRICT) == CYBERIADA_FORMAT_ERROR);
+	}
+
+	/* every region is a name space of its own (6.2) */
+	doc = cyberiada_new_sm_document();
+	TEST_ASSERT(doc);
+	TEST_ASSERT(cyberiada_read_sm_document(doc, "diagrams/two-regions.graphml", cybxmlCyberiada10,
+										   CYBERIADA_FLAG_STRICT) == CYBERIADA_NO_ERROR);
+	rename_states(doc->state_machines->nodes->children, "Same");
+	TEST_ASSERT(cyberiada_write_sm_document(doc, "21-names.graphml", cybxmlCyberiada10,
+											CYBERIADA_FLAG_STRICT) == CYBERIADA_NO_ERROR);
+	TEST_ASSERT(cyberiada_destroy_sm_document(doc) == CYBERIADA_NO_ERROR);
+	TEST_ASSERT(read_document("21-names.graphml", CYBERIADA_FLAG_STRICT) == CYBERIADA_NO_ERROR);
 
 	/* the empty document is reported, not written */
 	doc = cyberiada_new_sm_document();
