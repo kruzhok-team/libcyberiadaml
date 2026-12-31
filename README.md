@@ -37,6 +37,8 @@ and exits with 1 when there are any.
 
 ## Diagrams in git diff
 
+`cybparser text <graph>` prints a diagram in the text notation CyberiadaML-Text (experimental).
+
 `cybparser listing <graph>` prints a diagram an element per line, without the geometry
 (see the architecture, The listing). Set it as the textconv driver of git, and `git diff` and
 `git log -p` show the changed states and transitions instead of the GraphML lines:

@@ -1,0 +1,11 @@
+format: CyberiadaML-Text-0.1
+meta
+  standardVersion/ 1.0
+sm "Two states"
+  initial -> Idle
+  state Idle
+    GO [power > 10] -> Idle#2 / start()
+  state Idle
+    entry/ prepare()
+    START [ready] / run()
+    STOP -> Idle / halt()

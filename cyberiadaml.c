@@ -6095,6 +6095,7 @@ const char* cyberiada_error_str(int error_code)
 	case CYBERIADA_FA_ERROR:              return "Cyberiada Finite Automaton Error";
 	case CYBERIADA_ARCH_ERROR:            return "Cyberiada Architecture Error";
 	case CYBERIADA_CONSTRAINT_ERROR:      return "Cyberiada Constraint Error";
+	case CYBERIADA_AMBIGUOUS_ERROR:       return "Ambiguous Reference";
 	default:                              return "Unknown error code";
 	}
 }

@@ -1,0 +1,17 @@
+format: CyberiadaML-Text-0.1
+meta
+  standardVersion/ 1.0
+  transitionOrder/ actionFirst
+  eventPropagation/ block
+sm "Comment sizes"
+  component led on On
+    type/ LED
+
+    pin/ 13
+  state Off
+    PRESS -> On
+  state On
+  comment on Off
+    Short note
+  comment
+    A long explanation of the decision taken here: the lamp turns on only after the button has been held for a second, otherwise a brief touch is ignored by design, see the issue tracker for the discussion of the debounce timing.

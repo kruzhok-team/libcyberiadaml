@@ -45,12 +45,14 @@ State Machine (HSM) diagrams and the architecture documents of the
  +---------------------+  of two diagrams
  |       diff.c        |  the revision diff: two revisions of one document,
  +---------------------+  paired by the ids
+ |     cyb_text.c      |  CyberiadaML-Text: the names instead of the ids
+ +---------------------+
 ```
 
 The call direction is strictly downward: `cyberiadaml.c` is the only module
 that touches XML and the only caller of `cyb_meta` (decode path),
 `cyb_graph_recon` and `geometry.c`. Nothing calls back up. `isomorph.c`,
-`diff.c` and `geometry.c` do not depend on the parser and can be used on
+`diff.c`, `cyb_text.c` and `geometry.c` do not depend on the parser and can be used on
 documents constructed programmatically.
 
 ## Modules
@@ -75,6 +77,7 @@ documents constructed programmatically.
 | `isomorph.c` | Graph isomorphism check: the structural similarity of two state machines (prototypes in `cyberiadaml_iso.h`). |
 | `cyb_arch.c/.h` | The EXT-ARCH rules of an architecture document (the strict read/write and `cyberiada_check_arch_document`), the records parser and encoder, the record helpers, the architecture constructors. |
 | `cyb_constraints.c` | The ПНСТ 984 constraints a valid document may break (`cyberiada_check_sm_document`). |
+| `cyb_text.c` | CyberiadaML-Text: the writer and the search of an element by its reference. |
 | `diff.c` | Revision diff: the pairs of the elements of two revisions by their verified ids, with their differences (prototypes in `cyberiadaml_diff.h`). |
 | `utf8enc.c/.h` | Escape/unescape of non-ASCII bytes around action text. |
 | `cyb_file.c/.h` | `cyberiada_fopen()`: a UTF-8 file name, opened as wide on Windows where the narrow `fopen` takes the ANSI code page. |
@@ -339,6 +342,37 @@ line per element and indented by its nesting.
   by their comments, the comments in the order of the tree — and its view of a submachine
   state, which has no actions. A document the binding refuses, a state of several regions
   among them, is listed too, the nodes of every region under their state.
+
+## The text notation
+
+`cybparser text <graph>` prints a document in CyberiadaML-Text.
+
+```
+ CyberiadaDocument
+        |  the metadata node and a single unnamed region are left out
+        v
+ TextIndex, one per state machine          the items in the document order
+   TextItem: node, kind, parent, label     the label is the step of a path: Idle,
+        |                                  "Doors open", #final2, Idle#2
+        +------------------------+
+        v                        v
+ cyberiada_encode_text    cyberiada_find_text_reference
+        |                        |
+        +--> text_resolve <------+         section 6 of the notation: the own level, the
+                                           outer levels, the whole machine
+```
+
+* The writer takes the shortest tail of the path that `text_resolve` reads back as the same
+  element, first without the regions, then with them, then from the top (`::`): a written
+  reference is always read correctly.
+* A name is written without the quotes when its letters are known ones (`text_letters`); any
+  other name is quoted, which means the same.
+* Several actions of a transition are written as several transitions.
+* `defer` with a behavior, an error of the strict mode, keeps the behavior after the word.
+
+The reader is planned as the GraphML one: a table `{state, symbol, handler}`, where the state is
+the open element, the symbol is the kind of the line, and the stack follows the indent. The
+references are resolved after the last line, as they may lead forward.
 
 ## Memory ownership
 

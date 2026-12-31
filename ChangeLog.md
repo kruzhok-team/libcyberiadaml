@@ -1,5 +1,11 @@
 # libcyberiadaml project changelog
 
+## Version 1.3.1 (unreleased)
+
+Added:
+- the text notation CyberiadaML-Text, experimental: `cyberiada_encode_text`,
+  `cyberiada_find_text_reference`, `cybparser text`.
+
 ## Version 1.3.0
 
 Added:

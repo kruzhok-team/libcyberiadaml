@@ -1,0 +1,66 @@
+format: CyberiadaML-Text-0.1
+meta
+  standardVersion/ 1.0
+  name/ Text notation
+  description/
+    The first line
+    the second line
+  transitionOrder/ exitFirst
+sm "Text notation"
+  initial -> Idle /
+    start();
+    run();
+  state Idle as IdleState
+    entry/
+      if (a) {
+        b();
+      }
+    TICK [x\[0\] > 1] propagate / count();
+    WAIT / defer
+    GO.fast(speed) block -> "Moving fast" / go();
+    GO.fast(speed) block -> "Moving fast" / again();
+    "state CHANGED" -> "Moving fast"::Idle
+  state "Moving fast"
+    region motion
+      initial -> Idle
+      state Idle
+        do/ hum();
+        BACK -> ::Idle
+        -> #final2
+      deep history -> Idle
+      final
+      final
+    region
+      initial -> Вверх
+      state Вверх
+        [done &&
+          ready] -> #final
+      final
+  state "state"
+    exit/ bye();
+    -> #choice
+  state "Say \"hi\"\\now"
+    -> In
+  choice
+    [else] -> "Say \"hi\"\\now"
+    [power \[W\] > 5] -> Stop / log("a");
+  terminate Stop
+  submachine Nested of Worker
+    entry point In
+  submachine External of <https://example.org/lift.graphml#G>
+  component timer1
+    type/ Timer
+
+    period/ 5
+  formal DATA
+    any data
+  comment markup markdown on Idle, Idle GO.fast(speed) -> "Moving fast" #2, Why
+    # Title
+
+      indented **text**
+    last
+  comment Why on Idle name "Id", "Say \"hi\"\\now" name "\"hi\"", state "bye()", "CGML_COMPONENT timer1", #final1
+    fragments
+sm Worker
+  entry point In -> Idle
+  state Idle

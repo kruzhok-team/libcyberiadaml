@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+  <data key="gFormat">Cyberiada-GraphML-1.0</data>
+  <key id="gFormat" for="graphml" attr.name="format" attr.type="string"/>
+  <key id="dName" for="graph" attr.name="name" attr.type="string"/>
+  <key id="dName" for="node" attr.name="name" attr.type="string"/>
+  <key id="dStateMachine" for="graph" attr.name="stateMachine"/>
+  <key id="dRegion" for="graph" attr.name="region" attr.type="string"/>
+  <key id="dSubmachineState" for="node" attr.name="submachineState" attr.type="string"/>
+  <key id="dNote" for="node" attr.name="note" attr.type="string"/>
+  <key id="dVertex" for="node" attr.name="vertex" attr.type="string"/>
+  <key id="dData" for="node" attr.name="data" attr.type="string"/>
+  <key id="dData" for="edge" attr.name="data" attr.type="string"/>
+  <key id="dPivot" for="edge" attr.name="pivot" attr.type="string"/>
+  <key id="dCollapsed" for="node" attr.name="collapsed"/>
+  <key id="dFormalName" for="graph" attr.name="formalName" attr.type="string"/>
+  <key id="dFormalName" for="node" attr.name="formalName" attr.type="string"/>
+  <key id="dMarkup" for="node" attr.name="markup" attr.type="string"/>
+  <key id="dChunk" for="edge" attr.name="chunk" attr.type="string"/>
+<graph id="G" edgedefault="directed">
+  <data key="dStateMachine"/>
+  <data key="dName">Text notation</data>
+<node id="nMeta">
+  <data key="dNote">formal</data>
+  <data key="dName">CGML_META</data>
+  <data key="dData">standardVersion/ 1.0
+
+name/ Text notation
+
+description/ The first line
+the second line
+
+geometry/ none
+
+transitionOrder/ exitFirst
+</data>
+</node>
+<node id="i">
+  <data key="dVertex">initial</data>
+</node>
+<node id="idle">
+  <data key="dName">Idle</data>
+  <data key="dFormalName">IdleState</data>
+  <data key="dData">entry/
+if (a) {
+  b();
+}
+
+TICK [x\[0\] &gt; 1] propagate/ count();
+
+WAIT/ defer</data>
+</node>
+<node id="work">
+  <data key="dName">Moving fast</data>
+<graph id="work:" edgedefault="directed">
+  <data key="dRegion"/>
+  <data key="dName">motion</data>
+<node id="wi">
+  <data key="dVertex">initial</data>
+</node>
+<node id="wIdle">
+  <data key="dName">Idle</data>
+  <data key="dData">do/ hum();</data>
+</node>
+<node id="h">
+  <data key="dVertex">deepHistory</data>
+</node>
+<node id="f1">
+  <data key="dVertex">final</data>
+</node>
+<node id="f2">
+  <data key="dVertex">final</data>
+</node>
+</graph>
+<graph id="work:2" edgedefault="directed">
+  <data key="dRegion"/>
+<node id="wi2">
+  <data key="dVertex">initial</data>
+</node>
+<node id="wUp">
+  <data key="dName">Вверх</data>
+</node>
+<node id="f3">
+  <data key="dVertex">final</data>
+</node>
+</graph>
+</node>
+<node id="kw">
+  <data key="dName">state</data>
+  <data key="dData">exit/ bye();</data>
+</node>
+<node id="q">
+  <data key="dName">Say "hi"\now</data>
+</node>
+<node id="c">
+  <data key="dVertex">choice</data>
+</node>
+<node id="t">
+  <data key="dVertex">terminate</data>
+  <data key="dName">Stop</data>
+</node>
+<node id="sub">
+  <data key="dSubmachineState">M2</data>
+  <data key="dName">Nested</data>
+<graph id="sub:" edgedefault="directed">
+<node id="subin">
+  <data key="dVertex">entryPoint</data>
+  <data key="dName">In</data>
+</node>
+</graph>
+</node>
+<node id="ext">
+  <data key="dSubmachineState">https://example.org/lift.graphml#G</data>
+  <data key="dName">External</data>
+</node>
+<node id="comp">
+  <data key="dNote">formal</data>
+  <data key="dName">CGML_COMPONENT timer1</data>
+  <data key="dData">type/ Timer
+
+period/ 5</data>
+</node>
+<node id="formal">
+  <data key="dNote">formal</data>
+  <data key="dName">DATA</data>
+  <data key="dData">any data</data>
+</node>
+<node id="c1">
+  <data key="dNote">informal</data>
+  <data key="dMarkup">markdown</data>
+  <data key="dData"># Title
+
+  indented **text**
+last</data>
+</node>
+<node id="c2">
+  <data key="dNote">informal</data>
+  <data key="dName">Why</data>
+  <data key="dData">fragments</data>
+</node>
+<edge id="i-idle#1" source="i" target="idle">
+  <data key="dData">/
+start();
+run();</data>
+</edge>
+<edge id="idle-work#1" source="idle" target="work">
+  <data key="dData">GO.fast(speed) block/ go();</data>
+</edge>
+<edge id="idle-work#2" source="idle" target="work">
+  <data key="dData">GO.fast(speed) block/ again();</data>
+</edge>
+<edge id="idle-wIdle#1" source="idle" target="wIdle">
+  <data key="dData">state CHANGED/</data>
+</edge>
+<edge id="wi-wIdle#1" source="wi" target="wIdle">
+</edge>
+<edge id="wi2-wUp#1" source="wi2" target="wUp">
+</edge>
+<edge id="wIdle-idle#1" source="wIdle" target="idle">
+  <data key="dData">BACK/</data>
+</edge>
+<edge id="wIdle-f2#1" source="wIdle" target="f2">
+</edge>
+<edge id="wUp-f3#1" source="wUp" target="f3">
+  <data key="dData">[done &amp;&amp;
+ready]/</data>
+</edge>
+<edge id="h-wIdle#1" source="h" target="wIdle">
+</edge>
+<edge id="kw-c#1" source="kw" target="c">
+</edge>
+<edge id="c-q#1" source="c" target="q">
+  <data key="dData">[else]/</data>
+</edge>
+<edge id="c-t#1" source="c" target="t">
+  <data key="dData">[power \[W\] &gt; 5]/ log("a");</data>
+</edge>
+<edge id="q-subin#1" source="q" target="subin">
+</edge>
+<edge id="c1-idle#1" source="c1" target="idle">
+  <data key="dPivot"/>
+</edge>
+<edge id="c1-idle-work#2#1" source="c1" target="idle-work#2">
+  <data key="dPivot"/>
+</edge>
+<edge id="c1-c2#1" source="c1" target="c2">
+  <data key="dPivot"/>
+</edge>
+<edge id="c2-idle#1" source="c2" target="idle">
+  <data key="dPivot">dName</data>
+  <data key="dChunk">Id</data>
+</edge>
+<edge id="c2-q#1" source="c2" target="q">
+  <data key="dPivot">dName</data>
+  <data key="dChunk">"hi"</data>
+</edge>
+<edge id="c2-kw#1" source="c2" target="kw">
+  <data key="dPivot">dData</data>
+  <data key="dChunk">bye()</data>
+</edge>
+<edge id="c2-comp#1" source="c2" target="comp">
+  <data key="dPivot"/>
+</edge>
+<edge id="c2-f1#1" source="c2" target="f1">
+  <data key="dPivot"/>
+</edge>
+</graph>
+<graph id="M2" edgedefault="directed">
+  <data key="dStateMachine"/>
+  <data key="dName">Worker</data>
+<node id="m2in">
+  <data key="dVertex">entryPoint</data>
+  <data key="dName">In</data>
+</node>
+<node id="m2s">
+  <data key="dName">Idle</data>
+</node>
+<edge id="m2in-m2s#1" source="m2in" target="m2s">
+</edge>
+</graph>
+</graphml>

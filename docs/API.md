@@ -238,6 +238,7 @@ Non-geometry:
 | `CYBERIADA_FA_ERROR` | -10 | a finite automaton document (`type/ fa`) breaks the EXT-FA rules |
 | `CYBERIADA_ARCH_ERROR` | -11 | an architecture document breaks the EXT-ARCH rules |
 | `CYBERIADA_CONSTRAINT_ERROR` | -12 | a document breaks the ПНСТ 984 constraints; returned by the check only |
+| `CYBERIADA_AMBIGUOUS_ERROR` | -13 | a text reference fits several elements |
 
 ## Functions
 
@@ -286,6 +287,40 @@ The document must be allocated/initialized before reading. `format` may be
 format (the yEd writer supports single-SM documents only). `encode` allocates
 the output buffer; the caller frees it.
 The file names are UTF-8 on every platform, Windows included.
+
+### Text notation (experimental)
+
+```c
+int cyberiada_encode_text(CyberiadaDocument* doc, int flags,
+                          char** buffer, size_t* buffer_size);
+int cyberiada_find_text_reference(CyberiadaDocument* doc, const char* reference,
+                                  CyberiadaNode** node, CyberiadaEdge** edge);
+```
+
+CyberiadaML-Text, the compact text of a diagram for a reader or a language model: the
+names and the behavior, no identifiers and no geometry. The notation is
+`docs/TEXT-notation.md` of cyberiadaml-compat-tests, a draft: the functions may change
+until it is approved. There is no reader yet.
+
+`encode_text` writes all the state machines; the caller frees the zero-terminated buffer.
+`CYBERIADA_FLAG_SKIP_META` leaves out the `format:` line and the metainformation, any other
+flag is `CYBERIADA_BAD_PARAMETER`. An architecture is `CYBERIADA_NOT_IMPLEMENTED`; an edge
+without its nodes is `CYBERIADA_FORMAT_ERROR`.
+
+`find_text_reference` finds the element a program or a model names; one of `*node` and
+`*edge` is set, the other is `NULL`.
+
+| Reference | Element |
+|---|---|
+| `Lift::Moving::Up` | the full path: the state machine, then the elements |
+| `Up`, `Moving::Up`, `::Idle` | the reference of section 6, read at the top level of every state machine |
+| `Lift` | the state machine, when no element has the name |
+| `Idle CALL [floor > 0] -> Moving #2` | a transition; the target is read as in the lines of its source |
+
+Of the siblings with one name `Idle` is the first, `Idle#2` the second, as they are written.
+A transition without the event and the guard is found when it is the only one between its
+nodes. Nothing found is `CYBERIADA_NOT_FOUND`, several elements are
+`CYBERIADA_AMBIGUOUS_ERROR`, a bad syntax is `CYBERIADA_BAD_PARAMETER`.
 
 ### Printing (debug)
 

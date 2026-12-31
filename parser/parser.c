@@ -37,6 +37,7 @@
 #define CMD_DIFF                    4
 #define CMD_LISTING                 5
 #define CMD_CHECK                   6
+#define CMD_TEXT                    7
 
 #define CMD_PARAM_INDEX_FROM_TYPE   0
 #define CMD_PARAM_INDEX_TO_TYPE     1
@@ -151,7 +152,10 @@ CyberiadaCommand commands[] = {
 	{CMD_LISTING, "listing", CMD_PARAMETER_GRAPH, CMD_PARAMETER_GRAPH, CMD_PARAMETER_FROM_TYPE,
 	 "print the elements of the HSM diagram a line each, without the geometry: the textconv driver of git"},
 	{CMD_CHECK,   "check", CMD_PARAMETER_GRAPH, CMD_PARAMETER_GRAPH, CMD_PARAMETER_FROM_TYPE | CMD_PARAMETER_STRICT,
-	 "print the broken constraints of the PRIMS standard a line each: the clause, the element, the message; exit 1 when found"}
+	 "print the broken constraints of the PRIMS standard a line each: the clause, the element, the message; exit 1 when found"},
+	{CMD_TEXT,    "text", CMD_PARAMETER_GRAPH, CMD_PARAMETER_GRAPH,
+	 CMD_PARAMETER_FROM_TYPE | CMD_PARAMETER_SKIP_META | CMD_PARAMETER_STRICT,
+	 "print the HSM diagram in the text notation CyberiadaML-Text (experimental)"}
 };
 
 size_t commands_count = sizeof(commands) / sizeof(CyberiadaCommand);
@@ -424,6 +428,20 @@ int main(int argc, char** argv)
 			cyberiada_cleanup_sm_document(&doc);
 			return res == CYBERIADA_NO_ERROR ? 0 : 1;
 		}
+	} else if (command == CMD_TEXT) {
+		char* text = NULL;
+		size_t text_size = 0;
+		res = cyberiada_encode_text(&doc, skip_meta ? CYBERIADA_FLAG_SKIP_META : CYBERIADA_FLAG_NO,
+									&text, &text_size);
+		if (res == CYBERIADA_NO_ERROR) {
+			fwrite(text, 1, text_size, stdout);
+			free(text);
+		} else {
+			fprintf(stderr, "Error while writing the text of %s: %s (%d)\n",
+					source_filename, cyberiada_error_str(res), res);
+		}
+		cyberiada_cleanup_sm_document(&doc);
+		return res == CYBERIADA_NO_ERROR ? 0 : 3;
 	} else if (command == CMD_CONVERT) {
 		if ((res = cyberiada_write_sm_document(&doc, dest_filename, dest_format, CYBERIADA_FLAG_NO)) != CYBERIADA_NO_ERROR) {
 			fprintf(stderr, "Error while writing %s file: %s (%d)\n",

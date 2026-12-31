@@ -70,6 +70,11 @@ if(TARGET cybparser AND NOT WIN32)
       "parser-diff-arch|1|diff|-g|diagrams/arch/F-ARCH-LINKS.graphml|-o|diagrams/arch-links-edited.graphml|good/parser-diff-arch.txt"
       "parser-check-clean|0|check|diagrams/completeness.graphml|"
       "parser-check-choice|1|check|diagrams/constraints/C-7.6.5-choice-event.graphml|good/parser-check-choice.txt"
+      "parser-text|0|text|diagrams/text-notation.graphml|good/parser-text-notation.txt"
+      "parser-text-completeness|0|text|diagrams/completeness.graphml|good/parser-text-completeness.txt"
+      "parser-text-same-names|0|text|diagrams/same-names.graphml|good/parser-text-same-names.txt"
+      "parser-text-links|0|text|diagrams/comment-sizes.graphml|good/parser-text-comment-sizes.txt"
+      "parser-text-arch|3|text|diagrams/arch/F-ARCH-MIN.graphml|"
       "parser-listing-empty|0|listing|diagrams/empty.graphml|diagrams/empty.graphml"
       "parser-listing-not-read|0|listing|diagrams/bad.graphml|diagrams/bad.graphml"
       "parser-listing-missing|2|listing|diagrams/missing.graphml|")

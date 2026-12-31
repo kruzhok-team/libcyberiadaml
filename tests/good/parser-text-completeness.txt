@@ -1,0 +1,19 @@
+format: CyberiadaML-Text-0.1
+meta
+  standardVersion/ 1.0
+sm Completeness
+  initial -> Composite
+  state Composite
+    FIND [text.Contains(\[sample\])] -> Nested / mark()
+    initial -> Inner
+    state Inner
+  submachine Nested of Worker
+    entry point In
+    exit point Out
+  comment on Composite FIND [text.Contains(\[sample\])] -> Nested "mark()"
+    The guarded transition.
+sm Worker
+  entry point In
+  exit point Out
+  initial -> Run
+  state Run

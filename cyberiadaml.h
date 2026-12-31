@@ -471,6 +471,7 @@ typedef enum {
 #define CYBERIADA_FA_ERROR                -10 /* a type/ fa document breaks the EXT-FA rules */
 #define CYBERIADA_ARCH_ERROR              -11 /* an architecture document breaks the EXT-ARCH rules */
 #define CYBERIADA_CONSTRAINT_ERROR        -12 /* a document breaks the PNST 984 constraints (the check only) */
+#define CYBERIADA_AMBIGUOUS_ERROR         -13 /* a text reference fits several elements */
 
 /* -----------------------------------------------------------------------------
  * The Cyberiada GraphML library functions
@@ -509,6 +510,15 @@ typedef enum {
     int cyberiada_encode_sm_document(CyberiadaDocument* doc, char** buffer, size_t* buffer_size,
 									 CyberiadaXMLFormat format, int flags);
 	
+	/* Encode the document in the text notation CyberiadaML-Text (experimental, the notation is
+	   a draft); CYBERIADA_FLAG_SKIP_META leaves out the format line and the metainformation */
+	int cyberiada_encode_text(CyberiadaDocument* doc, int flags, char** buffer, size_t* buffer_size);
+
+	/* Find the element by its text notation reference (experimental): a node or a transition,
+	   the other pointer is NULL; CYBERIADA_NOT_FOUND, CYBERIADA_AMBIGUOUS_ERROR otherwise */
+	int cyberiada_find_text_reference(CyberiadaDocument* doc, const char* reference,
+									  CyberiadaNode** node, CyberiadaEdge** edge);
+
     /* Print the SM structure to stdout */
     int cyberiada_print_sm_document(CyberiadaDocument* doc);
 

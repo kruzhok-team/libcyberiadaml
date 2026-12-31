@@ -68,6 +68,7 @@ add_library(cyberiadaml SHARED
 			cyb_regexps.c
 			cyb_string.c
 			cyb_structs.c
+			cyb_text.c
 	 		cyb_types.c
 			diff.c
 			geometry.c
