@@ -856,23 +856,12 @@ static int text_same_transition(const CyberiadaEdge* a, const CyberiadaEdge* b)
 								 b->action ? b->action->guard : NULL) == 0;
 }
 
-/* a transition as the subject of a comment */
-static void text_put_transition_reference(TextBuffer* b, const TextIndex* index, const TextItem* from,
-										  const CyberiadaEdge* edge, size_t depth)
+/* the number of the transition among the equal ones, nothing for a single one */
+static void text_put_transition_number(TextBuffer* b, const TextIndex* index, const CyberiadaEdge* edge)
 {
-	const TextItem* source = text_edge_item(b, index, edge, edge->source);
-	const TextItem* target = text_edge_item(b, index, edge, edge->target);
 	const CyberiadaEdge* e;
 	size_t number = 0, count = 0;
 
-	if (!source || !target) {
-		return;
-	}
-	text_put_reference(b, index, from, source);
-	text_put(b, " ");
-	text_put_head(b, edge->action, 0, depth);
-	text_put(b, TEXT_ARROW " ");
-	text_put_reference(b, index, from, target);
 	for (e = index->sm->edges; e; e = e->next) {
 		if (text_is_transition(e) && text_same_transition(e, edge)) {
 			count++;
@@ -885,6 +874,24 @@ static void text_put_transition_reference(TextBuffer* b, const TextIndex* index,
 		text_put(b, " " TEXT_KIND_PREFIX);
 		text_put_number(b, number);
 	}
+}
+
+/* a transition as the subject of a comment */
+static void text_put_transition_reference(TextBuffer* b, const TextIndex* index, const TextItem* from,
+										  const CyberiadaEdge* edge, size_t depth)
+{
+	const TextItem* source = text_edge_item(b, index, edge, edge->source);
+	const TextItem* target = text_edge_item(b, index, edge, edge->target);
+
+	if (!source || !target) {
+		return;
+	}
+	text_put_reference(b, index, from, source);
+	text_put(b, " ");
+	text_put_head(b, edge->action, 0, depth);
+	text_put(b, TEXT_ARROW " ");
+	text_put_reference(b, index, from, target);
+	text_put_transition_number(b, index, edge);
 }
 
 static void text_put_subjects(TextBuffer* b, const TextIndex* index, const TextItem* comment, size_t depth)
@@ -1466,4 +1473,93 @@ int cyberiada_find_text_reference(CyberiadaDocument* doc, const char* reference,
 	text_free_path(&path);
 	text_free_transition(&transition);
 	return res;
+}
+
+/* the full path to the item: without the only machine and the regions while it is enough */
+static void text_put_full_path(TextBuffer* b, const TextIndex* first, const TextItem* item)
+{
+	const TextIndex* index;
+	const TextItem *p, *found;
+	TextPath path;
+	size_t depth = 1, used;
+	int full, enough = 0;
+
+	memset(&path, 0, sizeof(path));
+	for (p = item; p->parent; p = p->parent) {
+		depth++;
+	}
+	path.steps = (char**)calloc(depth, sizeof(*path.steps));
+	if (!path.steps) {
+		b->res = CYBERIADA_MEMORY_ERROR;
+		return;
+	}
+	/* 0: the shortest; 1: with the machine; 2: with the regions too */
+	for (full = first->next ? 1 : 0; full <= 2 && !enough; full++) {
+		used = 0;
+		for (p = item; p; p = p->parent) {
+			if (p == item || (p->parent ? full == 2 || p->node->type != cybNodeRegion : full > 0)) {
+				path.steps[depth - ++used] = p->label;
+			}
+		}
+		memmove(path.steps, path.steps + depth - used, used * sizeof(*path.steps));
+		path.size = used;
+		enough = text_find_path(first, NULL, NULL, &path, &index, &found) == CYBERIADA_NO_ERROR &&
+			found == item;
+		if (enough) {
+			text_put_path(b, 0, (const char* const*)path.steps, path.size);
+		}
+	}
+	/* the labels belong to the items */
+	free(path.steps);
+	if (!enough) {
+		ERROR("The node %s has no text reference\n", item->node->id);
+		b->res = CYBERIADA_FORMAT_ERROR;
+	}
+}
+
+int cyberiada_get_text_reference(CyberiadaDocument* doc, const char* id, char** reference)
+{
+	TextIndex *first = NULL, *index;
+	const CyberiadaEdge* e;
+	TextBuffer b;
+	size_t i;
+	int found = 0;
+
+	if (!doc || !id || !reference) {
+		return CYBERIADA_BAD_PARAMETER;
+	}
+	*reference = NULL;
+	if (cyberiada_document_is_architecture(doc)) {
+		return CYBERIADA_NOT_IMPLEMENTED;
+	}
+	text_init(&b);
+	b.res = text_new_index(doc, &first);
+	for (index = first; index && !found && b.res == CYBERIADA_NO_ERROR; index = index->next) {
+		for (i = 0; i < index->count && !found; i++) {
+			if (cyberiada_string_compare(index->items[i].node->id, id) == 0) {
+				text_put_full_path(&b, first, index->items + i);
+				found = 1;
+			}
+		}
+		for (e = index->sm->edges; e && !found; e = e->next) {
+			if (text_is_transition(e) && cyberiada_string_compare(e->id, id) == 0) {
+				const TextItem* source = text_edge_item(&b, index, e, e->source);
+				const TextItem* target = text_edge_item(&b, index, e, e->target);
+				if (source && target) {
+					text_put_full_path(&b, first, source);
+					text_put(&b, " ");
+					text_put_head(&b, e->action, 0, 0);
+					text_put(&b, TEXT_ARROW " ");
+					text_put_reference(&b, index, source, target);
+					text_put_transition_number(&b, index, e);
+				}
+				found = 1;
+			}
+		}
+	}
+	if (b.res == CYBERIADA_NO_ERROR && !found) {
+		b.res = CYBERIADA_NOT_FOUND;
+	}
+	text_free_index(first);
+	return text_take(&b, reference, NULL);
 }

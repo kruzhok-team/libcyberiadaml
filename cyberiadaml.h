@@ -519,6 +519,10 @@ typedef enum {
 	int cyberiada_find_text_reference(CyberiadaDocument* doc, const char* reference,
 									  CyberiadaNode** node, CyberiadaEdge** edge);
 
+	/* The reference find_text_reference finds the node or the transition by (experimental);
+	   the caller frees the string */
+	int cyberiada_get_text_reference(CyberiadaDocument* doc, const char* id, char** reference);
+
     /* Print the SM structure to stdout */
     int cyberiada_print_sm_document(CyberiadaDocument* doc);
 

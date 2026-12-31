@@ -356,7 +356,7 @@ line per element and indented by its nesting.
         |                                  "Doors open", #final2, Idle#2
         +------------------------+
         v                        v
- cyberiada_encode_text    cyberiada_find_text_reference
+ cyberiada_encode_text    cyberiada_find_text_reference, get_text_reference
         |                        |
         +--> text_resolve <------+         section 6 of the notation: the own level, the
                                            outer levels, the whole machine

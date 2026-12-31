@@ -295,6 +295,7 @@ int cyberiada_encode_text(CyberiadaDocument* doc, int flags,
                           char** buffer, size_t* buffer_size);
 int cyberiada_find_text_reference(CyberiadaDocument* doc, const char* reference,
                                   CyberiadaNode** node, CyberiadaEdge** edge);
+int cyberiada_get_text_reference(CyberiadaDocument* doc, const char* id, char** reference);
 ```
 
 CyberiadaML-Text, the compact text of a diagram for a reader or a language model: the
@@ -321,6 +322,10 @@ Of the siblings with one name `Idle` is the first, `Idle#2` the second, as they 
 A transition without the event and the guard is found when it is the only one between its
 nodes. Nothing found is `CYBERIADA_NOT_FOUND`, several elements are
 `CYBERIADA_AMBIGUOUS_ERROR`, a bad syntax is `CYBERIADA_BAD_PARAMETER`.
+
+`get_text_reference` is the way back, from an identifier to the full path: without the state machine
+when the document has one, without the regions while the path is enough. A comment link and an absent
+identifier are `CYBERIADA_NOT_FOUND`.
 
 ### Printing (debug)
 

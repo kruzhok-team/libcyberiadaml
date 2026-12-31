@@ -105,6 +105,23 @@ static int check_reference(CyberiadaDocument* doc, const Reference* r)
 	return 1;
 }
 
+/* the reference given for the id leads back to it */
+static int check_id(CyberiadaDocument* doc, const char* id, const char* expected)
+{
+	CyberiadaNode* node = NULL;
+	CyberiadaEdge* edge = NULL;
+	char* reference = NULL;
+	int ok = cyberiada_get_text_reference(doc, id, &reference) == CYBERIADA_NO_ERROR &&
+		(!expected || strcmp(reference, expected) == 0) &&
+		cyberiada_find_text_reference(doc, reference, &node, &edge) == CYBERIADA_NO_ERROR &&
+		strcmp(node ? node->id : edge->id, id) == 0;
+	if (!ok) {
+		fprintf(stderr, "the reference of %s: '%s'\n", id, reference ? reference : "nothing");
+	}
+	free(reference);
+	return ok;
+}
+
 /* the text of the document or NULL */
 static char* encode(CyberiadaDocument* doc, int flags, int* res)
 {
@@ -153,7 +170,12 @@ int main(void)
 										   CYBERIADA_FLAG_STRICT) == CYBERIADA_NO_ERROR);
 	for (i = 0; i < sizeof(references) / sizeof(*references); i++) {
 		TEST_ASSERT(check_reference(doc, references + i));
+		TEST_ASSERT(!references[i].id || check_id(doc, references[i].id, NULL));
 	}
+	for (edge = doc->state_machines->edges; edge; edge = edge->next) {
+		TEST_ASSERT(edge->type == cybEdgeComment || check_id(doc, edge->id, NULL));
+	}
+	TEST_ASSERT(cyberiada_get_text_reference(doc, "absent", &text) == CYBERIADA_NOT_FOUND && !text);
 
 	/* without the metainformation the text starts with the state machine */
 	text = encode(doc, CYBERIADA_FLAG_SKIP_META, &res);
@@ -166,6 +188,8 @@ int main(void)
 	TEST_ASSERT(cyberiada_encode_text(doc, CYBERIADA_FLAG_STRICT, &text, NULL) == CYBERIADA_BAD_PARAMETER);
 	TEST_ASSERT(cyberiada_find_text_reference(doc, NULL, &node, &edge) == CYBERIADA_BAD_PARAMETER);
 	TEST_ASSERT(cyberiada_find_text_reference(doc, "Idle", NULL, &edge) == CYBERIADA_BAD_PARAMETER);
+	TEST_ASSERT(cyberiada_get_text_reference(doc, NULL, &text) == CYBERIADA_BAD_PARAMETER);
+	TEST_ASSERT(cyberiada_get_text_reference(doc, "absent", NULL) == CYBERIADA_BAD_PARAMETER);
 	cyberiada_destroy_sm_document(doc);
 
 	/* an empty document, then a built one: a transition line per action */
@@ -179,6 +203,7 @@ int main(void)
 	TEST_ASSERT(text && strcmp(text, "format: CyberiadaML-Text-0.1\n"
 							   "sm\n  state\n    A -> #state / x()\n    B -> #state\n") == 0);
 	free(text);
+	TEST_ASSERT(check_id(doc, "n0", "#state"));
 
 	/* an edge without a node of its machine */
 	doc->state_machines->edges->target = NULL;
@@ -191,6 +216,7 @@ int main(void)
 	text = encode(doc, CYBERIADA_FLAG_NO, &res);
 	TEST_ASSERT(!text && res == CYBERIADA_NOT_IMPLEMENTED);
 	TEST_ASSERT(cyberiada_find_text_reference(doc, "Idle", &node, &edge) == CYBERIADA_NOT_IMPLEMENTED);
+	TEST_ASSERT(cyberiada_get_text_reference(doc, "n0", &text) == CYBERIADA_NOT_IMPLEMENTED);
 	cyberiada_destroy_sm_document(doc);
 
 	cyberiada_cleanup_library();
